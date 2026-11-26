@@ -23,7 +23,7 @@ ISO_NAME="${ISO_NAME:-archlinux-x86_64.iso}"
 ISO_URL="${ISO_URL:-https://geo.mirror.pkgbuild.com/iso/latest/archlinux-x86_64.iso}"
 CORES="${CORES:-4}"
 RAM="${RAM:-8192}"        # MB (8 GB empfohlen für flüssiges Wayland + Chrome + IDE)
-DISK_SIZE="${DISK_SIZE:-40G}"
+DISK_SIZE="${DISK_SIZE:-40}"       # GB (ohne 'G'-Suffix für Proxmox qm)
 BRIDGE="${BRIDGE:-vmbr0}"
 VGA_TYPE="${VGA_TYPE:-virtio-gl}"  # virtio-gl (3D) oder virtio (Fallback)
 
