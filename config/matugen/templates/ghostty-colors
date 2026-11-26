@@ -1,0 +1,5 @@
+background = {{colors.surface_container_low.dark.hex}}
+foreground = {{colors.on_surface.dark.hex}}
+cursor-color = {{colors.primary.dark.hex}}
+selection-background = {{colors.primary_container.dark.hex}}
+selection-foreground = {{colors.on_primary_container.dark.hex}}

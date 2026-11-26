@@ -1,0 +1,18 @@
+[config]
+reload_apps = false
+
+[templates.hyprland]
+input_path = "~/.config/matugen/templates/hyprland-colors.conf"
+output_path = "~/.config/hypr/conf/colors.conf"
+
+[templates.ags]
+input_path = "~/.config/matugen/templates/ags-colors.scss"
+output_path = "~/.config/ags/styles/colors.scss"
+
+[templates.ghostty]
+input_path = "~/.config/matugen/templates/ghostty-colors"
+output_path = "~/.config/ghostty/themes/matugen"
+
+[templates.gtk4]
+input_path = "~/.config/matugen/templates/gtk-colors.css"
+output_path = "~/.config/gtk-4.0/gtk.css"

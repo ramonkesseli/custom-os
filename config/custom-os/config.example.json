@@ -1,0 +1,32 @@
+{
+  "ai": {
+    "defaultProvider": "gemini",
+    "geminiApiKey": "DEIN_GEMINI_API_KEY",
+    "geminiModel": "gemini-2.5-flash",
+    "ollamaUrl": "http://10.0.0.10:11434",
+    "ollamaModel": "llama3.1:8b"
+  },
+  "proxmox": {
+    "enabled": true,
+    "host": "https://10.0.0.10:8006",
+    "node": "pve",
+    "tokenId": "user@pam!custom-os",
+    "tokenSecret": "DEIN_PROXMOX_API_SECRET",
+    "insecureTls": true,
+    "pinnedGuests": [
+      { "vmid": 100, "type": "qemu", "label": "Ollama / AI" },
+      { "vmid": 200, "type": "qemu", "label": "Custom-OS VM" }
+    ]
+  },
+  "wireguard": {
+    "interface": "wg0"
+  },
+  "projects": {
+    "roots": [
+      "~/Projects",
+      "~/custom-os"
+    ],
+    "editorCommand": "antigravity",
+    "terminalCommand": "ghostty"
+  }
+}
