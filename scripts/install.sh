@@ -100,7 +100,7 @@ fi
 # 5. Locale & Tastaturlayout (de_CH) sicherstellen
 echo "[5/7] Konfiguriere Schweizer Tastaturlayout (ch / de_CH)..."
 sudo localectl set-x11-keymap ch || true
-echo "KEYMAP=de_CH-latin1" | sudo tee /etc/vconsole.conf >/dev/null
+echo "KEYMAP=sg-latin1" | sudo tee /etc/vconsole.conf >/dev/null
 
 # 6. Dotfiles verlinken & Konfiguration initialisieren
 echo "[6/7] Verlinke Dotfiles und initialisiere Material-3 Theme..."
