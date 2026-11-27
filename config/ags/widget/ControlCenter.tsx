@@ -79,8 +79,37 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
       .then((s) => setVpnActive(s.trim() === "up"))
       .catch(() => setVpnActive(false))
 
-    execAsync(["bash", "-c", "cat /sys/class/power_supply/BAT*/capacity 2>/dev/null | head -n 1 || true"])
-      .then((b) => setBattery(b.trim() ? `${b.trim()}%` : ""))
+    execAsync([
+      "bash",
+      "-c",
+      "bat=$(ls -d /sys/class/power_supply/BAT* 2>/dev/null | head -n 1); [ -n \"$bat\" ] && echo \"$(cat \"$bat/capacity\" 2>/dev/null):$(cat \"$bat/status\" 2>/dev/null)\" || true",
+    ])
+      .then((raw) => {
+        const line = raw.trim()
+        if (!line || !line.includes(":")) {
+          setBattery("")
+          return
+        }
+        const [capStr, stat] = line.split(":")
+        const cap = Number(capStr)
+        if (Number.isNaN(cap)) {
+          setBattery("")
+          return
+        }
+        const charging = stat === "Charging" || stat === "Full"
+        const icon = charging
+          ? "󰂄"
+          : cap >= 90
+            ? "󰁹"
+            : cap >= 70
+              ? "󰂀"
+              : cap >= 50
+                ? "󰁾"
+                : cap >= 30
+                  ? "󰁼"
+                  : "󰁺"
+        setBattery(`${icon} ${cap}%`)
+      })
       .catch(() => {})
 
     execAsync(["bash", "-c", "powerprofilesctl get 2>/dev/null || echo balanced"])
@@ -164,6 +193,10 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
   }
 
   refreshState()
+  GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 30, () => {
+    refreshState()
+    return GLib.SOURCE_CONTINUE
+  })
 
   const toggleWireguard = () => {
     const action = vpnActive.get() ? "down" : "up"
@@ -204,7 +237,7 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
       <box spacing={8}>
         <label label={vpnActive((up) => (up ? "󰌾 WG" : "󰖩"))} />
         <label label={volumeNum((v) => `${muted.get() ? "󰝟" : "󰕾"} ${v}%`)} />
-        <label visible={battery((b) => b.length > 0)} label={battery((b) => `󰁹 ${b}`)} />
+        <label visible={battery((b) => b.length > 0)} label={battery} />
       </box>
 
       <popover halign={Gtk.Align.END}>
