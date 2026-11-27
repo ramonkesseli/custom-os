@@ -30,6 +30,8 @@ async function pveRequest(method: "GET" | "POST", apiPath: string): Promise<any>
     "-sS",
     "--max-time",
     "4",
+    "-w",
+    "\n%{http_code}",
     "-X",
     method,
     "-H",
@@ -38,9 +40,26 @@ async function pveRequest(method: "GET" | "POST", apiPath: string): Promise<any>
   if (cfg.insecureTls) args.push("-k")
   args.push(url)
 
-  const out = await execAsync(args)
-  const parsed = JSON.parse(out)
-  return parsed?.data
+  const raw = await execAsync(args)
+  const lastNl = raw.lastIndexOf("\n")
+  const body = lastNl >= 0 ? raw.slice(0, lastNl).trim() : ""
+  const statusCode = Number(lastNl >= 0 ? raw.slice(lastNl + 1).trim() : raw.trim())
+
+  if (statusCode === 401) {
+    throw new Error("HTTP 401 – Token ID/Secret ungültig")
+  }
+  if (statusCode === 403) {
+    throw new Error("HTTP 403 – Keine Berechtigung (Privilege Separation deaktivieren)")
+  }
+  if (statusCode < 200 || statusCode >= 300) {
+    throw new Error(`HTTP ${statusCode} – Node '${cfg.node}' oder Host prüfen`)
+  }
+
+  const parsed = body ? JSON.parse(body) : null
+  if (parsed?.data == null) {
+    throw new Error(`Leere Antwort von Proxmox (Node '${cfg.node}' prüfen)`)
+  }
+  return parsed.data
 }
 
 export async function fetchProxmoxStatus(): Promise<ProxmoxNodeStatus> {

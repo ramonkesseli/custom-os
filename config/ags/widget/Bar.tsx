@@ -1,6 +1,7 @@
 import app from "ags/gtk4/app"
 import { Astal, Gdk, Gtk } from "ags/gtk4"
 import { Accessor, createBinding } from "ags"
+import { execAsync } from "ags/process"
 import { createPoll } from "ags/time"
 import Hyprland from "gi://AstalHyprland"
 import ProjectsMenu from "./ProjectsMenu"
@@ -50,8 +51,16 @@ export default function Bar({ gdkmonitor, focusMode, onToggleFocus, onOpenLaunch
           </button>
           {[1, 2, 3, 4].map((id) => (
             <button
-              cssClasses={focusedWs ? focusedWs((fw) => ["ws-pill", fw?.id === id ? "active" : ""]) : ["ws-pill"]}
-              onClicked={() => hypr?.dispatch("workspace", String(id))}
+              cssClasses={
+                focusedWs
+                  ? focusedWs((fw) => (fw?.id === id ? ["ws-pill", "active"] : ["ws-pill"]))
+                  : ["ws-pill"]
+              }
+              onClicked={() => {
+                execAsync(["hyprctl", "dispatch", "workspace", String(id)]).catch(() =>
+                  hypr?.dispatch("workspace", String(id)),
+                )
+              }}
             >
               <label label={WORKSPACE_LABELS[id]} />
             </button>

@@ -59,7 +59,13 @@ export default function ProxmoxMenu() {
                   <box orientation={Gtk.Orientation.VERTICAL} hexpand halign={Gtk.Align.START}>
                     <label label={`${g.name} (${g.vmid})`} halign={Gtk.Align.START} />
                     <label
-                      label={g.status === "running" ? `Aktiv · CPU ${g.cpuPercent}% · RAM ${g.memPercent}%` : "Gestoppt"}
+                      label={
+                        g.status === "running"
+                          ? `Aktiv · CPU ${g.cpuPercent}% · RAM ${g.memPercent}%`
+                          : g.status === "stopped"
+                            ? "Gestoppt"
+                            : "Unbekannt"
+                      }
                       cssClasses={["card-subtitle"]}
                       halign={Gtk.Align.START}
                     />
@@ -68,12 +74,20 @@ export default function ProxmoxMenu() {
                     cssClasses={["copy-btn"]}
                     onClicked={() => {
                       const action = g.status === "running" ? "shutdown" : "start"
-                      controlProxmoxGuest(g.type, g.vmid, action).then(() => {
-                        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1500, () => {
-                          refresh()
-                          return GLib.SOURCE_REMOVE
+                      controlProxmoxGuest(g.type, g.vmid, action)
+                        .then(() => {
+                          GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1500, () => {
+                            refresh()
+                            return GLib.SOURCE_REMOVE
+                          })
                         })
-                      })
+                        .catch((e) =>
+                          setStatus((prev) => ({
+                            ...prev,
+                            online: false,
+                            error: String(e?.message ?? e),
+                          })),
+                        )
                     }}
                   >
                     <label label={g.status === "running" ? "Stop" : "Start"} />
