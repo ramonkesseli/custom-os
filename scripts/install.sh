@@ -38,12 +38,13 @@ PACMAN_PKGS=(
   qt5-wayland qt6-wayland polkit-gnome
   swaybg grim slurp satty wf-recorder wl-clipboard cliphist libnotify
 
-  # Shell / AGS / GTK4 / Audio / Network
+  # Shell / AGS / GTK4 / Audio / Network / Security
   gtk4 gtk4-layer-shell libadwaita gobject-introspection meson ninja npm nodejs typescript
   dart-sass vala blueprint-compiler
   pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber pamixer playerctl
-  networkmanager network-manager-applet bluez bluez-utils wireguard-tools openresolv
-  upower power-profiles-daemon brightnessctl
+  networkmanager network-manager-applet nm-connection-editor bluez bluez-utils blueman
+  wireguard-tools openresolv ufw
+  upower power-profiles-daemon brightnessctl xdg-user-dirs
 
   # Dateimanager, Terminal & Tools
   nautilus file-roller gvfs gvfs-mtp yazi ffmpegthumbnailer poppler jq fd ripgrep fzf plocate
@@ -66,8 +67,8 @@ PACMAN_PKGS=(
 if ${IS_VM}; then
   PACMAN_PKGS+=(qemu-guest-agent spice-vdagent mesa lib32-mesa)
 else
-  # Intel-Laptop Optimierungen (inkl. 32-Bit Vulkan/Mesa für Steam & Proton)
-  PACMAN_PKGS+=(mesa lib32-mesa vulkan-intel lib32-vulkan-intel intel-media-driver libva-intel-driver thermald)
+  # Intel-Laptop Optimierungen (inkl. Sound Open Firmware & 32-Bit Vulkan/Mesa für Steam & Proton)
+  PACMAN_PKGS+=(mesa lib32-mesa vulkan-intel lib32-vulkan-intel intel-media-driver libva-intel-driver sof-firmware thermald)
 fi
 
 sudo pacman -Syu --needed --noconfirm "${PACMAN_PKGS[@]}"
@@ -97,12 +98,24 @@ AUR_PKGS=(
 )
 paru -S --needed --noconfirm "${AUR_PKGS[@]}"
 
-# 4. Systemdienste aktivieren
-echo "[4/7] Aktiviere Systemdienste..."
+# 4. Systemdienste & Firewall (UFW) aktivieren
+echo "[4/7] Aktiviere Systemdienste & Firewall..."
 sudo systemctl enable --now NetworkManager
 sudo systemctl enable --now bluetooth
 sudo systemctl enable --now power-profiles-daemon || true
+sudo systemctl enable --now ufw
 sudo systemctl enable greetd
+xdg-user-dirs-update || true
+
+# Sichere Standard-Firewall (eingehend blocken, KDE Connect erlauben, SSH nur in VM)
+sudo ufw default deny incoming >/dev/null
+sudo ufw default allow outgoing >/dev/null
+sudo ufw allow 1714:1764/tcp >/dev/null
+sudo ufw allow 1714:1764/udp >/dev/null
+if ${IS_VM}; then
+  sudo ufw allow ssh >/dev/null
+fi
+sudo ufw --force enable >/dev/null
 
 if ${IS_VM}; then
   sudo systemctl enable --now qemu-guest-agent || true

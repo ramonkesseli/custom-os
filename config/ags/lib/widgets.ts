@@ -215,7 +215,7 @@ export async function fetchGmailMessages(): Promise<GmailResult> {
   }
 
   const pyScript = `
-import email, imaplib, json, sys
+import email, imaplib, json, os, sys
 from email.header import decode_header
 
 def dec(val):
@@ -230,8 +230,11 @@ def dec(val):
             out.append(str(txt))
     return "".join(out).strip()
 
-user, pw = sys.argv[1], sys.argv[2]
+cfg_path = os.path.expanduser("~/.config/custom-os/config.json")
 try:
+    cfg = json.load(open(cfg_path)).get("google", {})
+    user = str(cfg.get("gmailEmail", "")).strip()
+    pw = str(cfg.get("gmailAppPassword", "")).strip()
     M = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=8)
     M.login(user, pw)
     M.select("INBOX", readonly=True)
@@ -255,7 +258,7 @@ except Exception as e:
 `
 
   try {
-    const out = await execAsync(["python3", "-c", pyScript, gmailEmail.trim(), gmailAppPassword.trim()])
+    const out = await execAsync(["python3", "-c", pyScript])
     const parsed = JSON.parse(out)
     return {
       configured: true,
