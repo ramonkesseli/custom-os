@@ -23,7 +23,7 @@ interface BarProps {
 
 export default function Bar({ gdkmonitor, focusMode, onToggleFocus, onOpenLauncher }: BarProps) {
   const hypr = Hyprland.get_default()
-  const focusedWs = createBinding(hypr, "focusedWorkspace")
+  const focusedWs = hypr ? createBinding(hypr, "focusedWorkspace") : null
   const clock = createPoll("", 1000, 'date "+%a, %d. %b  %H:%M"')
 
   const { TOP, LEFT, RIGHT } = Astal.WindowAnchor
@@ -50,8 +50,8 @@ export default function Bar({ gdkmonitor, focusMode, onToggleFocus, onOpenLaunch
           </button>
           {[1, 2, 3, 4].map((id) => (
             <button
-              cssClasses={focusedWs((fw) => ["ws-pill", fw?.id === id ? "active" : ""])}
-              onClicked={() => hypr.dispatch("workspace", String(id))}
+              cssClasses={focusedWs ? focusedWs((fw) => ["ws-pill", fw?.id === id ? "active" : ""]) : ["ws-pill"]}
+              onClicked={() => hypr?.dispatch("workspace", String(id))}
             >
               <label label={WORKSPACE_LABELS[id]} />
             </button>
