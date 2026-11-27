@@ -192,7 +192,7 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
         <label visible={battery((b) => b.length > 0)} label={battery((b) => `󰁹 ${b}`)} />
       </box>
 
-      <popover>
+      <popover halign={Gtk.Align.END}>
         <box orientation={Gtk.Orientation.VERTICAL} spacing={10} widthRequest={295}>
           <label label="Kontrollzentrum" cssClasses={["card-title"]} halign={Gtk.Align.START} />
 
@@ -369,7 +369,12 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
                 <label label="Zufall ↻" />
               </button>
             </box>
-            <Gtk.ScrolledWindow maxContentHeight={220} propagateNaturalHeight>
+            <Gtk.ScrolledWindow
+              maxContentHeight={220}
+              maxContentWidth={295}
+              propagateNaturalHeight
+              hscrollbarPolicy={Gtk.PolicyType.NEVER}
+            >
               <box orientation={Gtk.Orientation.VERTICAL} spacing={6}>
                 <For each={wallpapers}>
                   {(wp) => (
@@ -383,13 +388,22 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
                       }}
                     >
                       <box spacing={10} halign={Gtk.Align.START}>
-                        <Gtk.Picture
-                          file={Gio.File.new_for_path(wp.path)}
+                        <box
                           widthRequest={64}
                           heightRequest={36}
-                          contentFit={Gtk.ContentFit.COVER}
+                          hexpand={false}
+                          vexpand={false}
+                          overflow={Gtk.Overflow.HIDDEN}
                           cssClasses={["wallpaper-thumb"]}
-                        />
+                        >
+                          <Gtk.Picture
+                            file={Gio.File.new_for_path(wp.path)}
+                            canShrink
+                            widthRequest={64}
+                            heightRequest={36}
+                            contentFit={Gtk.ContentFit.COVER}
+                          />
+                        </box>
                         <label label={wp.name} halign={Gtk.Align.START} valign={Gtk.Align.CENTER} />
                       </box>
                     </button>
