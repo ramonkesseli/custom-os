@@ -85,6 +85,7 @@ AUR_PKGS=(
   google-chrome
   antigravity
   teams-for-linux-bin
+  spotify
   ttf-plus-jakarta-sans
 )
 paru -S --needed --noconfirm "${AUR_PKGS[@]}"
