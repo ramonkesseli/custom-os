@@ -126,7 +126,9 @@ end)
 -- --- Keybindings ---
 local mod = "SUPER"
 
--- Kern-Shortcuts
+-- Kern-Shortcuts (Super allein tippen ODER Super + Space öffnet Suche & Gemini)
+hl.bind(mod .. " + Super_L", hl.dsp.exec_cmd("ags request toggle-launcher"), { release = true })
+hl.bind(mod .. " + Super_R", hl.dsp.exec_cmd("ags request toggle-launcher"), { release = true })
 hl.bind(mod .. " + SPACE", hl.dsp.exec_cmd("ags request toggle-launcher"))
 hl.bind(mod .. " + SHIFT + SPACE", hl.dsp.exec_cmd("ags request toggle-launcher-clipboard"))
 hl.bind(mod .. " + Return", hl.dsp.exec_cmd("ghostty"))
