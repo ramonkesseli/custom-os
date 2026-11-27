@@ -519,13 +519,40 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
 
           {/* System-Aktionen */}
           <box spacing={8} homogeneous>
-            <button cssClasses={["pill"]} onClicked={() => execAsync(["hyprlock"]).catch(() => {})}>
+            <button
+              cssClasses={["pill"]}
+              onClicked={() =>
+                execAsync(["bash", "-c", "nohup hyprlock >/dev/null 2>&1 &"]).catch((e) =>
+                  setStatusMsg(`⚠️ Sperren fehlgeschlagen: ${String(e?.message ?? e)}`),
+                )
+              }
+            >
               <label label="Sperren" />
             </button>
-            <button cssClasses={["pill"]} onClicked={() => execAsync(["systemctl", "reboot"]).catch(() => {})}>
+            <button
+              cssClasses={["pill"]}
+              onClicked={() => {
+                setStatusMsg("Starte neu…")
+                execAsync([
+                  "bash",
+                  "-c",
+                  "systemctl reboot -i 2>/dev/null || sudo -n /usr/bin/systemctl reboot -i",
+                ]).catch(() => setStatusMsg("⚠️ Neustart blockiert (sudo-Regel ausführen)"))
+              }}
+            >
               <label label="Neustart" />
             </button>
-            <button cssClasses={["pill"]} onClicked={() => execAsync(["systemctl", "poweroff"]).catch(() => {})}>
+            <button
+              cssClasses={["pill"]}
+              onClicked={() => {
+                setStatusMsg("Fahre herunter…")
+                execAsync([
+                  "bash",
+                  "-c",
+                  "systemctl poweroff -i 2>/dev/null || sudo -n /usr/bin/systemctl poweroff -i",
+                ]).catch(() => setStatusMsg("⚠️ Ausschalten blockiert (sudo-Regel ausführen)"))
+              }}
+            >
               <label label="Aus" />
             </button>
           </box>

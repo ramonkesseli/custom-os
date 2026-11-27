@@ -107,8 +107,11 @@ fi
 echo "[5/7] Konfiguriere Schweizer Tastaturlayout (ch / de_CH) & WireGuard-Rechte..."
 sudo localectl set-x11-keymap ch || true
 echo "KEYMAP=sg-latin1" | sudo tee /etc/vconsole.conf >/dev/null
-echo "%wheel ALL=(root) NOPASSWD: /usr/bin/wg-quick" | sudo tee /etc/sudoers.d/custom-os-wireguard >/dev/null
-sudo chmod 440 /etc/sudoers.d/custom-os-wireguard
+cat <<'EOF' | sudo tee /etc/sudoers.d/custom-os-system >/dev/null
+%wheel ALL=(root) NOPASSWD: /usr/bin/wg-quick
+%wheel ALL=(root) NOPASSWD: /usr/bin/systemctl reboot -i, /usr/bin/systemctl poweroff -i
+EOF
+sudo chmod 440 /etc/sudoers.d/custom-os-system
 
 # NetworkManager + openresolv harmonisieren (verhindert 'resolvconf: signature mismatch' bei wg-quick)
 sudo mkdir -p /etc/NetworkManager/conf.d
