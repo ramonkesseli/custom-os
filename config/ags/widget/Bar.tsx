@@ -44,8 +44,13 @@ export default function Bar({ gdkmonitor, focusMode, onToggleFocus, onOpenLaunch
         <box $type="start" spacing={6} halign={Gtk.Align.START}>
           <button
             cssClasses={["pill", "accent"]}
-            onClicked={onOpenLauncher}
             tooltipText="Suche & Gemini (Super + Space)"
+            $={(self) => {
+              const click = new Gtk.GestureClick()
+              click.set_button(Gdk.BUTTON_PRIMARY)
+              click.connect("pressed", () => onOpenLauncher())
+              self.add_controller(click)
+            }}
           >
             <label label="✦" />
           </button>
@@ -56,10 +61,15 @@ export default function Bar({ gdkmonitor, focusMode, onToggleFocus, onOpenLaunch
                   ? focusedWs((fw) => (fw?.id === id ? ["ws-pill", "active"] : ["ws-pill"]))
                   : ["ws-pill"]
               }
-              onClicked={() => {
-                execAsync(["hyprctl", "dispatch", "workspace", String(id)]).catch(() =>
-                  hypr?.dispatch("workspace", String(id)),
-                )
+              $={(self) => {
+                const click = new Gtk.GestureClick()
+                click.set_button(Gdk.BUTTON_PRIMARY)
+                click.connect("pressed", () => {
+                  execAsync(["hyprctl", "dispatch", "workspace", String(id)]).catch(() =>
+                    hypr?.dispatch("workspace", String(id)),
+                  )
+                })
+                self.add_controller(click)
               }}
             >
               <label label={WORKSPACE_LABELS[id]} />
