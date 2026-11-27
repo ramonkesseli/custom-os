@@ -43,7 +43,7 @@ PACMAN_PKGS=(
 
   # Dateimanager, Terminal & Tools
   nautilus file-roller gvfs yazi ffmpegthumbnailer poppler jq fd ripgrep fzf plocate
-  ghostty git python python-pip python-virtualenv curl wget unzip
+  ghostty git nano python python-pip python-virtualenv curl wget unzip
 
   # Typografie & Icons (Material-3 Look)
   inter-font ttf-jetbrains-mono-nerd noto-fonts noto-fonts-emoji papirus-icon-theme

@@ -45,16 +45,40 @@ window.Bar {
   }
 
   &.accent {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0;
     background-color: $primary;
     color: $on-primary;
-    font-weight: 600;
+    font-weight: 700;
+    font-size: 15px;
+  }
+}
+
+/* GTK4 MenuButton wrappen einen inneren Button -> äußeren Container unsichtbar machen */
+menubutton.pill {
+  background: transparent;
+  padding: 0;
+  border: none;
+
+  > button {
+    padding: 5px 13px;
+    border-radius: 999px;
+    background-color: $surface-container-high;
+    color: $on-surface;
+    border: 1px solid transparent;
+    transition: all 160ms ease;
+
+    &:hover {
+      background-color: $surface-container-highest;
+    }
   }
 
-  &.status-online {
+  &.status-online > button {
     border: 1px solid color.change($primary, $alpha: 0.45);
   }
 
-  &.status-offline {
+  &.status-offline > button {
     border: 1px solid color.change($error, $alpha: 0.55);
   }
 }
