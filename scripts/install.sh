@@ -38,7 +38,7 @@ PACMAN_PKGS=(
   gtk4 gtk4-layer-shell libadwaita gobject-introspection meson ninja npm nodejs typescript
   dart-sass vala blueprint-compiler
   pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber pamixer playerctl
-  networkmanager network-manager-applet bluez bluez-utils wireguard-tools
+  networkmanager network-manager-applet bluez bluez-utils wireguard-tools openresolv
   upower power-profiles-daemon brightnessctl
 
   # Dateimanager, Terminal & Tools
