@@ -68,5 +68,6 @@ Entwickelt zum sicheren Testen auf einer **Proxmox-VM** und anschließendem 1:1-
 | `Super + B` | Browser (`Google Chrome`) |
 | `Super + W` | Neues Wallpaper + Material-3 Live-Reload |
 | `Super + D` | Fokus- / Deep-Work-Modus |
+| `Super + P` | Android-Screen (`scrcpy`) starten / beenden |
 | `Super + L` | Material-3 Lockscreen (`hyprlock`) |
 | `Super + Shift + S` | Screenshot-Ausschnitt in Zwischenablage |

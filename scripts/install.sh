@@ -42,8 +42,11 @@ PACMAN_PKGS=(
   upower power-profiles-daemon brightnessctl
 
   # Dateimanager, Terminal & Tools
-  nautilus file-roller gvfs yazi ffmpegthumbnailer poppler jq fd ripgrep fzf plocate
+  nautilus file-roller gvfs gvfs-mtp yazi ffmpegthumbnailer poppler jq fd ripgrep fzf plocate
   ghostty git nano python python-pip python-virtualenv curl wget unzip
+
+  # Android Handy-Integration (Screen-Mirroring & Speicher via USB/WLAN)
+  scrcpy android-tools android-udev kdeconnect sshfs
 
   # Typografie & Icons (Material-3 Look)
   inter-font ttf-jetbrains-mono-nerd noto-fonts noto-fonts-emoji papirus-icon-theme
