@@ -1,3 +1,4 @@
+import GLib from "gi://GLib"
 import app from "ags/gtk4/app"
 import { createState } from "ags"
 import { execAsync } from "ags/process"
@@ -57,10 +58,14 @@ app.start({
         osd?.showBrightness()
         res("ok")
         break
-      case "reload-style":
-        app.apply_css(style, true)
+      case "reload-style": {
+        const scssPath = `${GLib.get_home_dir()}/.config/ags/styles/style.scss`
+        execAsync(["sass", scssPath])
+          .then((compiledCss) => app.apply_css(compiledCss, true))
+          .catch(() => app.apply_css(style, true))
         res("reloaded")
         break
+      }
       default:
         res(`unknown request: ${request}`)
     }

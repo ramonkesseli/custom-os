@@ -19,22 +19,23 @@ if [[ -z "${TARGET}" || ! -f "${TARGET}" ]]; then
   exit 1
 fi
 
-# 1. Weicher Übergang via swww
-if pgrep -x swww-daemon >/dev/null; then
-  swww img "${TARGET}" \
-    --transition-type grow \
-    --transition-pos 0.5,0.5 \
-    --transition-duration 0.7 \
-    --transition-fps 60
+# 1. Weicher Übergang via swww (Daemon bei Bedarf automatisch starten)
+if ! pgrep -x swww-daemon >/dev/null; then
+  nohup swww-daemon >/dev/null 2>&1 &
+  sleep 0.5
 fi
+swww img "${TARGET}" \
+  --transition-type grow \
+  --transition-pos 0.5,0.5 \
+  --transition-duration 0.7 \
+  --transition-fps 60 || true
 
 # 2. Material-3 Palette neu generieren (Hyprland, AGS, Ghostty, GTK4)
 matugen image "${TARGET}" --mode dark --source-color-index 0
 
-# 3. Hyprland & AGS CSS live neu laden
+# 3. Hyprland, Ghostty & AGS CSS live neu laden
 hyprctl reload >/dev/null 2>&1 || true
-if pgrep -x ags >/dev/null; then
-  ags request reload-style >/dev/null 2>&1 || true
-fi
+pkill -USR2 ghostty >/dev/null 2>&1 || true
+ags request reload-style >/dev/null 2>&1 || true
 
 echo "Material-3 Theme aktualisiert für: ${TARGET}"

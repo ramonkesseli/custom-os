@@ -362,7 +362,9 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
               <label label="Wallpaper & Material-3 Theme" cssClasses={["card-subtitle"]} hexpand halign={Gtk.Align.START} />
               <button
                 cssClasses={["copy-btn"]}
-                onClicked={() => execAsync(["custom-os-wallpaper", "--random"]).catch(() => {})}
+                onClicked={() =>
+                  execAsync([`${GLib.get_home_dir()}/.local/bin/custom-os-wallpaper`, "--random"]).catch(() => {})
+                }
               >
                 <label label="Zufall ↻" />
               </button>
@@ -375,9 +377,9 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
                       cssClasses={["list-row"]}
                       onClicked={() => {
                         setStatusMsg(`Lade Theme: ${wp.name}…`)
-                        execAsync(["custom-os-wallpaper", wp.path])
+                        execAsync([`${GLib.get_home_dir()}/.local/bin/custom-os-wallpaper`, wp.path])
                           .then(() => setStatusMsg(`✓ Aktiv: ${wp.name}`))
-                          .catch(() => setStatusMsg("⚠️ Wallpaper-Wechsel fehlgeschlagen"))
+                          .catch((e) => setStatusMsg(`⚠️ ${String(e?.message ?? e)}`))
                       }}
                     >
                       <box spacing={10} halign={Gtk.Align.START}>
