@@ -245,16 +245,16 @@ window.Osd {
 .notif-card {
   padding: 12px 14px;
   border-radius: 20px;
-  background-color: alpha($surface-container, 0.96);
-  border: 1px solid alpha($outline-variant, 0.65);
+  background-color: color.change($surface-container, $alpha: 0.96);
+  border: 1px solid color.change($outline-variant, $alpha: 0.65);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
 }
 
 .osd-pill {
   padding: 12px 18px;
   border-radius: 999px;
-  background-color: alpha($surface-container, 0.95);
-  border: 1px solid alpha($primary, 0.45);
+  background-color: color.change($surface-container, $alpha: 0.95);
+  border: 1px solid color.change($primary, $alpha: 0.45);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
 }
 
@@ -290,5 +290,5 @@ window.Osd {
 }
 
 .media-pill {
-  border: 1px solid alpha($tertiary, 0.45);
+  border: 1px solid color.change($tertiary, $alpha: 0.45);
 }
