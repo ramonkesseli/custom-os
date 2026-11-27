@@ -19,16 +19,31 @@ if [[ -z "${TARGET}" || ! -f "${TARGET}" ]]; then
   exit 1
 fi
 
-# 1. Weicher Übergang via swww (Daemon bei Bedarf automatisch starten)
-if ! pgrep -x swww-daemon >/dev/null; then
-  nohup swww-daemon >/dev/null 2>&1 &
-  sleep 0.5
+# 1. Wallpaper setzen (awww -> swww -> swaybg Fallback)
+if command -v awww &>/dev/null; then
+  if ! pgrep -x awww-daemon >/dev/null; then
+    nohup awww-daemon >/dev/null 2>&1 &
+    sleep 0.5
+  fi
+  awww img "${TARGET}" \
+    --transition-type grow \
+    --transition-pos 0.5,0.5 \
+    --transition-duration 0.7 \
+    --transition-fps 60 || true
+elif command -v swww &>/dev/null; then
+  if ! pgrep -x swww-daemon >/dev/null; then
+    nohup swww-daemon >/dev/null 2>&1 &
+    sleep 0.5
+  fi
+  swww img "${TARGET}" \
+    --transition-type grow \
+    --transition-pos 0.5,0.5 \
+    --transition-duration 0.7 \
+    --transition-fps 60 || true
+elif command -v swaybg &>/dev/null; then
+  pkill -x swaybg >/dev/null 2>&1 || true
+  nohup swaybg -i "${TARGET}" -m fill >/dev/null 2>&1 &
 fi
-swww img "${TARGET}" \
-  --transition-type grow \
-  --transition-pos 0.5,0.5 \
-  --transition-duration 0.7 \
-  --transition-fps 60 || true
 
 # 2. Material-3 Palette neu generieren (Hyprland, AGS, Ghostty, GTK4)
 matugen image "${TARGET}" --mode dark --source-color-index 0

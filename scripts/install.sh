@@ -32,7 +32,7 @@ PACMAN_PKGS=(
   # Wayland / Hyprland Core
   hyprland hyprlock hypridle hyprsunset xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
   qt5-wayland qt6-wayland polkit-gnome
-  swww grim slurp satty wf-recorder wl-clipboard cliphist libnotify
+  swaybg grim slurp satty wf-recorder wl-clipboard cliphist libnotify
 
   # Shell / AGS / GTK4 / Audio / Network
   gtk4 gtk4-layer-shell libadwaita gobject-introspection meson ninja npm nodejs typescript

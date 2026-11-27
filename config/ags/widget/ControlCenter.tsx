@@ -193,7 +193,7 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
       </box>
 
       <popover>
-        <box orientation={Gtk.Orientation.VERTICAL} spacing={10} widthRequest={330}>
+        <box orientation={Gtk.Orientation.VERTICAL} spacing={10} widthRequest={295}>
           <label label="Kontrollzentrum" cssClasses={["card-title"]} halign={Gtk.Align.START} />
 
           {/* Lautstärke-Slider */}
