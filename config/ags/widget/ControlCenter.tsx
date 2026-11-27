@@ -4,7 +4,7 @@ import { Gtk } from "ags/gtk4"
 import { Accessor, createState, For } from "ags"
 import { execAsync } from "ags/process"
 import { loadConfig } from "../lib/config"
-import { DesktopWidgetsState, toggleWidget, widgetsState } from "../lib/widgets"
+import { toggleWidget, toggleWidgetSide, WidgetKey, widgetsState } from "../lib/widgets"
 
 interface ControlCenterProps {
   focusMode: Accessor<boolean>
@@ -34,7 +34,7 @@ const POWER_LABELS: Record<string, string> = {
   performance: "Leistung",
 }
 
-const WIDGET_TOGGLES: Array<{ key: keyof DesktopWidgetsState; label: string }> = [
+const WIDGET_TOGGLES: Array<{ key: WidgetKey; label: string }> = [
   { key: "clock", label: "󰥔 Desktop-Uhr" },
   { key: "devices", label: "󰁹 Geräte & Akkus" },
   { key: "calendar", label: "󰃭 Google Kalender" },
@@ -353,17 +353,27 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
             spacing={6}
             visible={activePanel((p) => p === "widgets")}
           >
-            <label label="Desktop-Widgets" cssClasses={["card-subtitle"]} halign={Gtk.Align.START} />
+            <label label="Desktop-Widgets (An/Aus & Position)" cssClasses={["card-subtitle"]} halign={Gtk.Align.START} />
             {WIDGET_TOGGLES.map((item) => (
-              <button
-                cssClasses={widgetsState((s) => (s[item.key] ? ["pill", "active"] : ["list-row"]))}
-                onClicked={() => toggleWidget(item.key)}
-              >
-                <box hexpand spacing={8}>
-                  <label label={item.label} hexpand halign={Gtk.Align.START} />
-                  <label label={widgetsState((s) => (s[item.key] ? "An" : "Aus"))} cssClasses={["card-subtitle"]} />
-                </box>
-              </button>
+              <box spacing={6}>
+                <button
+                  hexpand
+                  cssClasses={widgetsState((s) => (s[item.key] ? ["pill", "active"] : ["list-row"]))}
+                  onClicked={() => toggleWidget(item.key)}
+                >
+                  <box hexpand spacing={6}>
+                    <label label={item.label} hexpand halign={Gtk.Align.START} />
+                    <label label={widgetsState((s) => (s[item.key] ? "An" : "Aus"))} cssClasses={["card-subtitle"]} />
+                  </box>
+                </button>
+                <button
+                  cssClasses={["copy-btn"]}
+                  tooltipText="Zwischen linker und rechter Bildschirmseite wechseln"
+                  onClicked={() => toggleWidgetSide(item.key)}
+                >
+                  <label label={widgetsState((s) => (s.sides[item.key] === "left" ? "◀ L" : "R ▶"))} />
+                </button>
+              </box>
             ))}
           </box>
 

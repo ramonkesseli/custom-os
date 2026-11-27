@@ -4,12 +4,16 @@ import { readFile, writeFile } from "ags/file"
 import { execAsync } from "ags/process"
 import { loadConfig } from "./config"
 
+export type WidgetKey = "clock" | "calendar" | "gmail" | "devices" | "notes"
+export type WidgetSide = "left" | "right"
+
 export interface DesktopWidgetsState {
   clock: boolean
   calendar: boolean
   gmail: boolean
   devices: boolean
   notes: boolean
+  sides: Record<WidgetKey, WidgetSide>
 }
 
 export interface CalendarEvent {
@@ -46,37 +50,66 @@ export interface DeviceBattery {
 const WIDGETS_FILE = `${GLib.get_home_dir()}/.config/custom-os/widgets.json`
 const NOTES_FILE = `${GLib.get_home_dir()}/.config/custom-os/notes.txt`
 
+const DEFAULT_SIDES: Record<WidgetKey, WidgetSide> = {
+  clock: "left",
+  devices: "left",
+  notes: "left",
+  calendar: "right",
+  gmail: "right",
+}
+
 const DEFAULT_WIDGETS: DesktopWidgetsState = {
   clock: true,
   calendar: true,
   gmail: true,
   devices: true,
   notes: false,
+  sides: { ...DEFAULT_SIDES },
 }
 
 function loadWidgetsState(): DesktopWidgetsState {
   try {
     const parsed = JSON.parse(readFile(WIDGETS_FILE))
-    return { ...DEFAULT_WIDGETS, ...parsed }
+    return {
+      ...DEFAULT_WIDGETS,
+      ...parsed,
+      sides: { ...DEFAULT_SIDES, ...(parsed.sides ?? {}) },
+    }
   } catch {
-    return { ...DEFAULT_WIDGETS }
+    return { ...DEFAULT_WIDGETS, sides: { ...DEFAULT_SIDES } }
   }
 }
 
-export const [widgetsState, setWidgetsState] = createState<DesktopWidgetsState>(loadWidgetsState())
-
-export function toggleWidget(key: keyof DesktopWidgetsState): void {
-  const next: DesktopWidgetsState = {
-    ...widgetsState.get(),
-    [key]: !widgetsState.get()[key],
-  }
-  setWidgetsState(next)
+function persistWidgetsState(next: DesktopWidgetsState): void {
   try {
     GLib.mkdir_with_parents(`${GLib.get_home_dir()}/.config/custom-os`, 0o755)
     writeFile(WIDGETS_FILE, JSON.stringify(next, null, 2))
   } catch {
     // ignorieren
   }
+}
+
+export const [widgetsState, setWidgetsState] = createState<DesktopWidgetsState>(loadWidgetsState())
+
+export function toggleWidget(key: WidgetKey): void {
+  const cur = widgetsState.get()
+  const next: DesktopWidgetsState = {
+    ...cur,
+    [key]: !cur[key],
+  }
+  setWidgetsState(next)
+  persistWidgetsState(next)
+}
+
+export function toggleWidgetSide(key: WidgetKey): void {
+  const cur = widgetsState.get()
+  const nextSide: WidgetSide = cur.sides[key] === "left" ? "right" : "left"
+  const next: DesktopWidgetsState = {
+    ...cur,
+    sides: { ...cur.sides, [key]: nextSide },
+  }
+  setWidgetsState(next)
+  persistWidgetsState(next)
 }
 
 export function loadQuickNotes(): string {
