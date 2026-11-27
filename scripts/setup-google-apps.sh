@@ -90,11 +90,23 @@ for mime in "${OFFICE_MIMES[@]}"; do
   xdg-mime default google-office-handler.desktop "${mime}" || true
 done
 
-# 6. Spotify nativer Wayland-Start (verhindert XWayland-Abbruch unter Hyprland)
+# 6. NVIDIA GeForce NOW (Cloud Gaming als rahmenlose App)
+cat > "${APP_DIR}/geforce-now.desktop" <<'EOF'
+[Desktop Entry]
+Name=NVIDIA GeForce NOW
+Comment=Cloud Gaming direkt im Custom OS
+Exec=google-chrome-stable --ozone-platform=wayland --app=https://play.geforcenow.com
+Icon=input-gaming
+Terminal=false
+Type=Application
+Categories=Game;Network;
+EOF
+
+# 7. Spotify nativer Wayland-Start (verhindert XWayland-Abbruch unter Hyprland)
 if [[ -f /usr/share/applications/spotify.desktop ]]; then
   sed 's|^Exec=spotify.*|Exec=spotify --enable-features=UseOzonePlatform --ozone-platform=wayland %U|' \
     /usr/share/applications/spotify.desktop > "${APP_DIR}/spotify.desktop"
 fi
 
 update-desktop-database "${APP_DIR}" >/dev/null 2>&1 || true
-echo "[OK] Google Docs, Sheets, Slides, Drive, Spotify-Wayland & Office-Dateizuordnung eingerichtet."
+echo "[OK] Google Workspace, GeForce NOW, Spotify-Wayland & Office-Dateizuordnung eingerichtet."

@@ -26,8 +26,12 @@ if [[ "${EUID}" -eq 0 ]]; then
   exit 1
 fi
 
-# 1. System aktualisieren & Basis-Pakete (Official Arch Repos)
-echo "[1/7] Installiere offizielle Arch-Pakete..."
+# 1. [multilib] aktivieren (für Steam & 32-Bit-Gaming-Libs) & Basis-Pakete installieren
+echo "[1/7] Aktiviere [multilib] & installiere offizielle Arch-Pakete..."
+if ! grep -q '^\[multilib\]' /etc/pacman.conf; then
+  sudo sed -i '/^#\[multilib\]/,/^#Include/ s/^#//' /etc/pacman.conf
+fi
+
 PACMAN_PKGS=(
   # Wayland / Hyprland Core
   hyprland hyprlock hypridle hyprsunset xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
@@ -48,6 +52,9 @@ PACMAN_PKGS=(
   # Android Handy-Integration (Screen-Mirroring & Speicher via USB/WLAN)
   scrcpy android-tools android-udev kdeconnect sshfs
 
+  # Gaming (Steam, GameMode & Minecraft via Prism Launcher)
+  steam gamemode lib32-gamemode prismlauncher jre21-openjdk
+
   # Typografie & Icons (Material-3 Look)
   inter-font ttf-jetbrains-mono-nerd noto-fonts noto-fonts-emoji papirus-icon-theme
   adw-gtk-theme
@@ -57,10 +64,10 @@ PACMAN_PKGS=(
 )
 
 if ${IS_VM}; then
-  PACMAN_PKGS+=(qemu-guest-agent spice-vdagent mesa)
+  PACMAN_PKGS+=(qemu-guest-agent spice-vdagent mesa lib32-mesa)
 else
-  # Intel-Laptop Optimierungen
-  PACMAN_PKGS+=(mesa vulkan-intel intel-media-driver libva-intel-driver thermald)
+  # Intel-Laptop Optimierungen (inkl. 32-Bit Vulkan/Mesa für Steam & Proton)
+  PACMAN_PKGS+=(mesa lib32-mesa vulkan-intel lib32-vulkan-intel intel-media-driver libva-intel-driver thermald)
 fi
 
 sudo pacman -Syu --needed --noconfirm "${PACMAN_PKGS[@]}"
