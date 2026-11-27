@@ -108,6 +108,11 @@ echo "KEYMAP=sg-latin1" | sudo tee /etc/vconsole.conf >/dev/null
 echo "%wheel ALL=(root) NOPASSWD: /usr/bin/wg-quick" | sudo tee /etc/sudoers.d/custom-os-wireguard >/dev/null
 sudo chmod 440 /etc/sudoers.d/custom-os-wireguard
 
+# NetworkManager + openresolv harmonisieren (verhindert 'resolvconf: signature mismatch' bei wg-quick)
+sudo mkdir -p /etc/NetworkManager/conf.d
+printf "[main]\nrc-manager=resolvconf\n" | sudo tee /etc/NetworkManager/conf.d/rc-manager.conf >/dev/null
+sudo resolvconf -u || true
+
 # 6. Dotfiles verlinken & Konfiguration initialisieren
 echo "[6/7] Verlinke Dotfiles und initialisiere Material-3 Theme..."
 bash "${REPO_DIR}/scripts/link-dotfiles.sh"
