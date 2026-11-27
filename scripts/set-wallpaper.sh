@@ -42,7 +42,7 @@ elif command -v swww &>/dev/null; then
     --transition-fps 60 || true
 elif command -v swaybg &>/dev/null; then
   pkill -x swaybg >/dev/null 2>&1 || true
-  nohup swaybg -i "${TARGET}" -m fill >/dev/null 2>&1 &
+  setsid -f swaybg -i "${TARGET}" -m fill >/dev/null 2>&1
 fi
 
 # 2. Material-3 Palette neu generieren (Hyprland, AGS, Ghostty, GTK4)

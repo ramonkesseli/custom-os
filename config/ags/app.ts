@@ -61,7 +61,7 @@ app.start({
       case "reload-style": {
         const scssPath = `${GLib.get_home_dir()}/.config/ags/styles/style.scss`
         const cssOut = "/tmp/custom-os-style.css"
-        execAsync(["sass", "--no-source-map", scssPath, cssOut])
+        execAsync(["sass", "--no-source-map", "--no-charset", scssPath, cssOut])
           .then(() => app.apply_css(cssOut, true))
           .catch(() => app.apply_css(style, true))
         res("reloaded")
