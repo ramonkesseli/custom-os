@@ -82,26 +82,62 @@ export function streamAiResponse(
       })),
     })
 
+    let receivedAny = false
+    let hadError = false
+    const nonSseLines: string[] = []
+
     const proc = subprocess(
       ["curl", "-sS", "-N", "-X", "POST", "-H", "Content-Type: application/json", "-d", payload, url],
       (line) => {
-        if (!line.startsWith("data:")) return
+        if (!line.startsWith("data:")) {
+          if (line.trim()) nonSseLines.push(line)
+          return
+        }
         const jsonStr = line.slice(5).trim()
         if (!jsonStr || jsonStr === "[DONE]") return
         try {
           const data = JSON.parse(jsonStr)
-          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text
-          if (text) onChunk(text)
+          if (data?.error?.message) {
+            hadError = true
+            onError(`Gemini Fehler: ${data.error.message}`)
+            return
+          }
+          const parts = data?.candidates?.[0]?.content?.parts ?? []
+          const text = parts.map((p: any) => p?.text ?? "").join("")
+          if (text) {
+            receivedAny = true
+            onChunk(text)
+          }
         } catch {
           // Teilzeile ignorieren
         }
       },
       (err) => {
-        if (err.trim()) onError(err.trim())
+        if (err.trim()) {
+          hadError = true
+          onError(err.trim())
+        }
       },
     )
 
-    proc.connect("exit", () => onDone())
+    proc.connect("exit", () => {
+      if (!receivedAny && !hadError) {
+        const raw = nonSseLines.join("\n").trim()
+        let msg = "Keine Antwort von Gemini erhalten (API-Key oder Modell prüfen)."
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw)
+            const apiMsg = parsed?.error?.message ?? parsed?.[0]?.error?.message
+            if (apiMsg) msg = `Gemini Fehler: ${apiMsg}`
+            else msg = raw.slice(0, 300)
+          } catch {
+            msg = raw.slice(0, 300)
+          }
+        }
+        onError(msg)
+      }
+      onDone()
+    })
     return { cancel: () => proc.kill() }
   }
 
@@ -113,23 +149,44 @@ export function streamAiResponse(
     messages: history.map((m) => ({ role: m.role, content: m.content })),
   })
 
+  let receivedAny = false
+  let hadError = false
+  const rawLines: string[] = []
+
   const proc = subprocess(
     ["curl", "-sS", "-N", "-X", "POST", "-H", "Content-Type: application/json", "-d", payload, ollamaUrl],
     (line) => {
       if (!line.trim()) return
+      rawLines.push(line)
       try {
         const data = JSON.parse(line)
-        if (data?.message?.content) onChunk(data.message.content)
+        if (data?.error) {
+          hadError = true
+          onError(`Ollama Fehler: ${data.error}`)
+          return
+        }
+        if (data?.message?.content) {
+          receivedAny = true
+          onChunk(data.message.content)
+        }
         if (data?.done) onDone()
       } catch {
         // Teilzeile ignorieren
       }
     },
     (err) => {
-      if (err.trim()) onError(`Ollama nicht erreichbar (${cfg.ollamaUrl}): ${err.trim()}`)
+      if (err.trim()) {
+        hadError = true
+        onError(`Ollama nicht erreichbar (${cfg.ollamaUrl}): ${err.trim()}`)
+      }
     },
   )
 
-  proc.connect("exit", () => onDone())
+  proc.connect("exit", () => {
+    if (!receivedAny && !hadError) {
+      onError(rawLines.join(" ").trim().slice(0, 300) || `Keine Antwort von Ollama (${cfg.ollamaUrl})`)
+    }
+    onDone()
+  })
   return { cancel: () => proc.kill() }
 }
