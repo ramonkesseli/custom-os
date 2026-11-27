@@ -4,9 +4,14 @@ import { execAsync } from "ags/process"
 import style from "./styles/style.scss"
 import Bar from "./widget/Bar"
 import createLauncher, { LauncherController } from "./widget/Launcher"
+import NotificationPopups from "./widget/Notifications"
+import createOsd, { OsdController } from "./widget/Osd"
+import createHelpOverlay, { HelpOverlayController } from "./widget/HelpOverlay"
 
 const [focusMode, setFocusMode] = createState(false)
 let launcher: LauncherController | null = null
+let osd: OsdController | null = null
+let helpOverlay: HelpOverlayController | null = null
 
 const toggleFocus = () => {
   const next = !focusMode.get()
@@ -40,6 +45,18 @@ app.start({
         toggleFocus()
         res("ok")
         break
+      case "toggle-help":
+        helpOverlay?.toggle()
+        res("ok")
+        break
+      case "osd-volume":
+        osd?.showVolume()
+        res("ok")
+        break
+      case "osd-brightness":
+        osd?.showBrightness()
+        res("ok")
+        break
       case "reload-style":
         app.apply_css(style, true)
         res("reloaded")
@@ -50,6 +67,9 @@ app.start({
   },
   main() {
     launcher = createLauncher()
+    osd = createOsd()
+    helpOverlay = createHelpOverlay()
+    NotificationPopups()
 
     // Statusleiste automatisch auf allen angeschlossenen Monitoren (1 oder 2) starten
     app.get_monitors().map((monitor) =>

@@ -235,3 +235,60 @@ window.Launcher {
   font-weight: 600;
   border: none;
 }
+
+/* --- Notifications, OSD, Help & Wallpaper Picker --- */
+window.Notifications,
+window.Osd {
+  background: transparent;
+}
+
+.notif-card {
+  padding: 12px 14px;
+  border-radius: 20px;
+  background-color: alpha($surface-container, 0.96);
+  border: 1px solid alpha($outline-variant, 0.65);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+.osd-pill {
+  padding: 12px 18px;
+  border-radius: 999px;
+  background-color: alpha($surface-container, 0.95);
+  border: 1px solid alpha($primary, 0.45);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+.osd-icon {
+  font-size: 18px;
+  color: $primary;
+}
+
+.osd-bar trough {
+  min-height: 8px;
+  border-radius: 999px;
+  background-color: $surface-container-highest;
+}
+
+.osd-bar progress {
+  min-height: 8px;
+  border-radius: 999px;
+  background-color: $primary;
+}
+
+.kbd-badge {
+  padding: 3px 9px;
+  border-radius: 8px;
+  background-color: $surface-container-high;
+  color: $primary;
+  font-family: "JetBrainsMono Nerd Font", monospace;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wallpaper-thumb {
+  border-radius: 10px;
+}
+
+.media-pill {
+  border: 1px solid alpha($tertiary, 0.45);
+}

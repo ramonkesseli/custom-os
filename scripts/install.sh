@@ -32,7 +32,7 @@ PACMAN_PKGS=(
   # Wayland / Hyprland Core
   hyprland hyprlock hypridle hyprsunset xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
   qt5-wayland qt6-wayland polkit-gnome
-  swww grim slurp wl-clipboard cliphist
+  swww grim slurp satty wf-recorder wl-clipboard cliphist libnotify
 
   # Shell / AGS / GTK4 / Audio / Network
   gtk4 gtk4-layer-shell libadwaita gobject-introspection meson ninja npm nodejs typescript
@@ -140,32 +140,10 @@ if [[ -f "${HOME}/.config/ags/package.json" ]]; then
   (cd "${HOME}/.config/ags" && npm install --no-audit --no-fund || true)
 fi
 
-# Default-Wallpaper anlegen & Matugen einmalig ausführen
+# Kuratierte Material-3 Wallpaper-Kollektion anlegen (falls noch nicht vorhanden)
 WALL_DIR="${HOME}/Pictures/Wallpapers"
 mkdir -p "${WALL_DIR}"
-if [[ -z "$(ls -A "${WALL_DIR}" 2>/dev/null)" ]]; then
-  # Minimales dunkles Gradient-Fallback-Wallpaper via Python erzeugen, falls noch keins da ist
-  python3 - <<'PY'
-import os, struct, zlib
-w, h = 1920, 1080
-def png_chunk(chunk_type, data):
-    return struct.pack(">I", len(data)) + chunk_type + data + struct.pack(">I", zlib.crc32(chunk_type + data) & 0xffffffff)
-rows = bytearray()
-for y in range(h):
-    rows.append(0)
-    t = y / h
-    r = int(18 + 20 * t)
-    g = int(20 + 24 * t)
-    b = int(28 + 38 * t)
-    rows.extend(bytes([r, g, b]) * w)
-raw = zlib.compress(bytes(rows), 6)
-ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
-png = b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", ihdr) + png_chunk(b"IDAT", raw) + png_chunk(b"IEND", b"")
-path = os.path.expanduser("~/Pictures/Wallpapers/default-dark.png")
-with open(path, "wb") as f:
-    f.write(png)
-PY
-fi
+python3 "${REPO_DIR}/scripts/generate-wallpapers.py" || true
 
 # Matugen Initial-Generierung
 if command -v matugen &>/dev/null; then

@@ -9,6 +9,12 @@ export interface ProxmoxGuestPin {
   sshUser?: string
 }
 
+export interface HomelabLink {
+  name: string
+  url: string
+  keywords?: string[]
+}
+
 export interface CustomOsConfig {
   ai: {
     defaultProvider: "gemini" | "ollama"
@@ -34,6 +40,7 @@ export interface CustomOsConfig {
     editorCommand: string
     terminalCommand: string
   }
+  homelabLinks: HomelabLink[]
 }
 
 const DEFAULT_CONFIG: CustomOsConfig = {
@@ -61,6 +68,7 @@ const DEFAULT_CONFIG: CustomOsConfig = {
     editorCommand: "antigravity",
     terminalCommand: "ghostty",
   },
+  homelabLinks: [],
 }
 
 export function expandHome(p: string): string {
@@ -80,6 +88,7 @@ export function loadConfig(): CustomOsConfig {
       proxmox: { ...DEFAULT_CONFIG.proxmox, ...(parsed.proxmox ?? {}) },
       wireguard: { ...DEFAULT_CONFIG.wireguard, ...(parsed.wireguard ?? {}) },
       projects: { ...DEFAULT_CONFIG.projects, ...(parsed.projects ?? {}) },
+      homelabLinks: Array.isArray(parsed.homelabLinks) ? parsed.homelabLinks : DEFAULT_CONFIG.homelabLinks,
     }
   } catch {
     return DEFAULT_CONFIG

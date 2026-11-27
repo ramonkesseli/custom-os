@@ -33,5 +33,7 @@ done
 # Helper-Skripte in ~/.local/bin verlinken
 mkdir -p "${HOME}/.local/bin"
 ln -sf "${REPO_DIR}/scripts/set-wallpaper.sh" "${HOME}/.local/bin/custom-os-wallpaper"
-chmod +x "${REPO_DIR}/scripts/set-wallpaper.sh"
-echo "[Link] ~/.local/bin/custom-os-wallpaper"
+ln -sf "${REPO_DIR}/scripts/capture.sh" "${HOME}/.local/bin/custom-os-capture"
+ln -sf "${REPO_DIR}/scripts/generate-wallpapers.py" "${HOME}/.local/bin/custom-os-wallpapers-init"
+chmod +x "${REPO_DIR}/scripts/set-wallpaper.sh" "${REPO_DIR}/scripts/capture.sh" "${REPO_DIR}/scripts/generate-wallpapers.py"
+echo "[Link] ~/.local/bin/custom-os-wallpaper, custom-os-capture, custom-os-wallpapers-init"

@@ -1,12 +1,50 @@
 import GLib from "gi://GLib"
 import { execAsync } from "ags/process"
+import { loadConfig } from "./config"
 
 export interface LocalResult {
-  kind: "calc" | "app" | "file" | "clipboard"
+  kind: "calc" | "app" | "file" | "clipboard" | "homelab"
   title: string
   subtitle: string
   icon: string
   onActivate: () => void
+}
+
+/**
+ * Homelab-Web-Shortcuts (Proxmox UI automatisch + eigene Einträge aus config.json).
+ */
+export function searchHomelabLinks(query: string, onDone?: () => void): LocalResult[] {
+  const q = query.trim().toLowerCase()
+  if (q.length < 2) return []
+
+  const cfg = loadConfig()
+  const links = [...cfg.homelabLinks]
+
+  // Proxmox Web-UI immer automatisch anbieten, falls nicht schon manuell eingetragen
+  if (cfg.proxmox.host && !links.some((l) => l.url === cfg.proxmox.host)) {
+    links.unshift({
+      name: `Proxmox VE (${cfg.proxmox.node})`,
+      url: cfg.proxmox.host,
+      keywords: ["pve", "proxmox", "server", "vm", "lxc", cfg.proxmox.node.toLowerCase()],
+    })
+  }
+
+  return links
+    .filter((link) => {
+      const hay = [link.name, link.url, ...(link.keywords ?? [])].join(" ").toLowerCase()
+      return hay.includes(q)
+    })
+    .slice(0, 4)
+    .map((link) => ({
+      kind: "homelab" as const,
+      title: link.name,
+      subtitle: `Homelab · ${link.url}`,
+      icon: "network-server-symbolic",
+      onActivate: () => {
+        execAsync(["google-chrome-stable", "--ozone-platform=wayland", link.url]).catch(() => {})
+        onDone?.()
+      },
+    }))
 }
 
 /**

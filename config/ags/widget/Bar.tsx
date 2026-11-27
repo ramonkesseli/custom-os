@@ -7,6 +7,7 @@ import Hyprland from "gi://AstalHyprland"
 import ProjectsMenu from "./ProjectsMenu"
 import ProxmoxMenu from "./ProxmoxMenu"
 import PhoneMenu from "./PhoneMenu"
+import MediaPlayer from "./MediaPlayer"
 import ControlCenter from "./ControlCenter"
 
 const WORKSPACE_LABELS: Record<number, string> = {
@@ -94,6 +95,7 @@ export default function Bar({ gdkmonitor, focusMode, onToggleFocus, onOpenLaunch
         {/* Rechts: Antigravity-Projekte, Proxmox-Control, System-Controls */}
         <box $type="end" spacing={6} halign={Gtk.Align.END}>
           <box visible={focusMode((f) => !f)} spacing={6}>
+            <MediaPlayer />
             <ProjectsMenu />
             <PhoneMenu />
             <ProxmoxMenu />

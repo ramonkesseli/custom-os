@@ -16,6 +16,7 @@ import {
   evaluateMath,
   LocalResult,
   searchClipboardHistory,
+  searchHomelabLinks,
   searchLocalFiles,
 } from "../lib/search"
 
@@ -130,6 +131,9 @@ export default function createLauncher(): LauncherController {
         },
       })
     }
+
+    const homelabHits = searchHomelabLinks(q, closeLauncher)
+    items.push(...homelabHits)
 
     const matchedApps = apps.fuzzy_query(q).slice(0, 5)
     for (const appItem of matchedApps) {
