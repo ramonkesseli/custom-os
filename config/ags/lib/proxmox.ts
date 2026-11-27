@@ -8,6 +8,8 @@ export interface ProxmoxGuestStatus {
   status: "running" | "stopped" | "unknown"
   cpuPercent: number
   memPercent: number
+  sshHost?: string
+  sshUser?: string
 }
 
 export interface ProxmoxNodeStatus {
@@ -95,6 +97,8 @@ export async function fetchProxmoxStatus(): Promise<ProxmoxNodeStatus> {
               status: g?.status === "running" ? "running" : g?.status === "stopped" ? "stopped" : "unknown",
               cpuPercent: Math.round((g?.cpu ?? 0) * 100),
               memPercent: g?.maxmem ? Math.round(((g?.mem ?? 0) / g.maxmem) * 100) : 0,
+              sshHost: pin.sshHost,
+              sshUser: pin.sshUser,
             }
           })
         : Array.from(allGuests.values())
@@ -127,4 +131,72 @@ export async function controlProxmoxGuest(
 ): Promise<void> {
   const cfg = loadConfig().proxmox
   await pveRequest("POST", `/nodes/${cfg.node}/${type}/${vmid}/status/${action}`)
+}
+
+function extractHostFromUrl(rawUrl: string): string {
+  return rawUrl.replace(/^https?:\/\//, "").replace(/[:/].*$/, "")
+}
+
+async function detectGuestIp(type: "qemu" | "lxc", vmid: number): Promise<string | null> {
+  const cfg = loadConfig().proxmox
+  try {
+    if (type === "lxc") {
+      const ifaces = await pveRequest("GET", `/nodes/${cfg.node}/lxc/${vmid}/interfaces`)
+      for (const iface of ifaces ?? []) {
+        if (iface?.name === "lo") continue
+        const inet: string = iface?.inet ?? ""
+        const ip = inet.split("/")[0]?.trim()
+        if (ip && !ip.startsWith("127.")) return ip
+      }
+    } else {
+      const res = await pveRequest("GET", `/nodes/${cfg.node}/qemu/${vmid}/agent/network-get-interfaces`)
+      for (const iface of res?.result ?? []) {
+        if (iface?.name === "lo") continue
+        for (const addr of iface?.["ip-addresses"] ?? []) {
+          const ip: string = addr?.["ip-address"] ?? ""
+          if (addr?.["ip-address-type"] === "ipv4" && ip && !ip.startsWith("127.")) return ip
+        }
+      }
+    }
+  } catch {
+    // Fallback auf Host-Console
+  }
+  return null
+}
+
+function launchTerminalCommand(command: string): void {
+  const term = loadConfig().projects.terminalCommand || "ghostty"
+  execAsync(["bash", "-c", `nohup ${term} -e bash -lc ${JSON.stringify(command)} >/dev/null 2>&1 &`]).catch(() => {})
+}
+
+export function openProxmoxHostSsh(): void {
+  const pveHost = extractHostFromUrl(loadConfig().proxmox.host)
+  launchTerminalCommand(`ssh root@${pveHost}`)
+}
+
+export async function openProxmoxGuestSsh(guest: ProxmoxGuestStatus): Promise<void> {
+  const pveHost = extractHostFromUrl(loadConfig().proxmox.host)
+  const user = guest.sshUser || "root"
+
+  if (guest.sshHost) {
+    launchTerminalCommand(`ssh ${user}@${guest.sshHost}`)
+    return
+  }
+
+  const detectedIp = await detectGuestIp(guest.type, guest.vmid)
+  if (detectedIp) {
+    if (guest.type === "lxc") {
+      // Direkt per SSH versuchen; falls der Container kein SSH hat, via Proxmox pct enter einsteigen
+      launchTerminalCommand(`ssh -o ConnectTimeout=3 ${user}@${detectedIp} || ssh -t root@${pveHost} "pct enter ${guest.vmid}"`)
+    } else {
+      launchTerminalCommand(`ssh ${user}@${detectedIp}`)
+    }
+    return
+  }
+
+  if (guest.type === "lxc") {
+    launchTerminalCommand(`ssh -t root@${pveHost} "pct enter ${guest.vmid}"`)
+  } else {
+    launchTerminalCommand(`ssh -t root@${pveHost} "qm terminal ${guest.vmid}"`)
+  }
 }

@@ -1,7 +1,13 @@
 import GLib from "gi://GLib"
 import { Gtk } from "ags/gtk4"
 import { createState, For } from "ags"
-import { controlProxmoxGuest, fetchProxmoxStatus, ProxmoxNodeStatus } from "../lib/proxmox"
+import {
+  controlProxmoxGuest,
+  fetchProxmoxStatus,
+  openProxmoxGuestSsh,
+  openProxmoxHostSsh,
+  ProxmoxNodeStatus,
+} from "../lib/proxmox"
 
 export default function ProxmoxMenu() {
   const [status, setStatus] = createState<ProxmoxNodeStatus>({
@@ -35,8 +41,11 @@ export default function ProxmoxMenu() {
 
       <popover>
         <box orientation={Gtk.Orientation.VERTICAL} spacing={10} widthRequest={320}>
-          <box hexpand>
+          <box hexpand spacing={6}>
             <label label="Proxmox Server" cssClasses={["card-title"]} hexpand halign={Gtk.Align.START} />
+            <button cssClasses={["copy-btn"]} tooltipText="SSH auf Proxmox-Host" onClicked={openProxmoxHostSsh}>
+              <label label=" Host" />
+            </button>
             <button cssClasses={["copy-btn"]} onClicked={refresh}>
               <label label="↻" />
             </button>
@@ -56,20 +65,34 @@ export default function ProxmoxMenu() {
             <For each={guests}>
               {(g) => (
                 <box cssClasses={["list-row"]} spacing={8}>
-                  <box orientation={Gtk.Orientation.VERTICAL} hexpand halign={Gtk.Align.START}>
-                    <label label={`${g.name} (${g.vmid})`} halign={Gtk.Align.START} />
-                    <label
-                      label={
-                        g.status === "running"
-                          ? `Aktiv · CPU ${g.cpuPercent}% · RAM ${g.memPercent}%`
-                          : g.status === "stopped"
-                            ? "Gestoppt"
-                            : "Unbekannt"
-                      }
-                      cssClasses={["card-subtitle"]}
-                      halign={Gtk.Align.START}
-                    />
-                  </box>
+                  <button
+                    hexpand
+                    cssClasses={["flat"]}
+                    tooltipText="SSH-Terminal öffnen"
+                    onClicked={() => openProxmoxGuestSsh(g)}
+                  >
+                    <box orientation={Gtk.Orientation.VERTICAL} halign={Gtk.Align.START}>
+                      <label label={`${g.name} (${g.vmid})`} halign={Gtk.Align.START} />
+                      <label
+                        label={
+                          g.status === "running"
+                            ? `Aktiv · CPU ${g.cpuPercent}% · RAM ${g.memPercent}%`
+                            : g.status === "stopped"
+                              ? "Gestoppt"
+                              : "Unbekannt"
+                        }
+                        cssClasses={["card-subtitle"]}
+                        halign={Gtk.Align.START}
+                      />
+                    </box>
+                  </button>
+                  <button
+                    cssClasses={["copy-btn"]}
+                    tooltipText="SSH-Terminal öffnen"
+                    onClicked={() => openProxmoxGuestSsh(g)}
+                  >
+                    <label label="" />
+                  </button>
                   <button
                     cssClasses={["copy-btn"]}
                     onClicked={() => {

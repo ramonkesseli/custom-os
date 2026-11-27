@@ -5,6 +5,8 @@ export interface ProxmoxGuestPin {
   vmid: number
   type: "qemu" | "lxc"
   label: string
+  sshHost?: string
+  sshUser?: string
 }
 
 export interface CustomOsConfig {
