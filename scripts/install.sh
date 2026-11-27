@@ -84,6 +84,7 @@ AUR_PKGS=(
   libastal-meta
   google-chrome
   antigravity
+  teams-for-linux-bin
   ttf-plus-jakarta-sans
 )
 paru -S --needed --noconfirm "${AUR_PKGS[@]}"
