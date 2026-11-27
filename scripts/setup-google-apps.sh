@@ -102,11 +102,16 @@ Type=Application
 Categories=Game;Network;
 EOF
 
-# 7. Spotify nativer Wayland-Start (verhindert XWayland-Abbruch unter Hyprland)
+# 7. Spotify & Teams nativer Wayland-Start (verhindert XWayland-Abbruch unter Hyprland)
 if [[ -f /usr/share/applications/spotify.desktop ]]; then
   sed 's|^Exec=spotify.*|Exec=spotify --enable-features=UseOzonePlatform --ozone-platform=wayland %U|' \
     /usr/share/applications/spotify.desktop > "${APP_DIR}/spotify.desktop"
 fi
 
+if [[ -f /usr/share/applications/teams-for-linux.desktop ]]; then
+  sed 's|^Exec=.*teams-for-linux.*|Exec=/usr/bin/teams-for-linux --enable-features=UseOzonePlatform --ozone-platform=wayland %U|' \
+    /usr/share/applications/teams-for-linux.desktop > "${APP_DIR}/teams-for-linux.desktop"
+fi
+
 update-desktop-database "${APP_DIR}" >/dev/null 2>&1 || true
-echo "[OK] Google Workspace, GeForce NOW, Spotify-Wayland & Office-Dateizuordnung eingerichtet."
+echo "[OK] Google Workspace, GeForce NOW, Spotify/Teams-Wayland & Office-Dateizuordnung eingerichtet."
