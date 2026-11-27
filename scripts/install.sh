@@ -80,6 +80,7 @@ AUR_PKGS=(
   aylurs-gtk-shell-git
   libastal-meta
   google-chrome
+  antigravity
   ttf-plus-jakarta-sans
 )
 paru -S --needed --noconfirm "${AUR_PKGS[@]}"

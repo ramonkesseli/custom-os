@@ -47,6 +47,7 @@ export default function Bar({ gdkmonitor, focusMode, onToggleFocus, onOpenLaunch
             tooltipText="Suche & Gemini (Super + Space)"
             $={(self) => {
               const click = new Gtk.GestureClick()
+              click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
               click.set_button(Gdk.BUTTON_PRIMARY)
               click.connect("pressed", () => onOpenLauncher())
               self.add_controller(click)
@@ -63,6 +64,7 @@ export default function Bar({ gdkmonitor, focusMode, onToggleFocus, onOpenLaunch
               }
               $={(self) => {
                 const click = new Gtk.GestureClick()
+                click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
                 click.set_button(Gdk.BUTTON_PRIMARY)
                 click.connect("pressed", () => {
                   execAsync(["hyprctl", "dispatch", "workspace", String(id)]).catch(() =>

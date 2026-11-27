@@ -63,6 +63,7 @@ Entwickelt zum sicheren Testen auf einer **Proxmox-VM** und anschließendem 1:1-
 | `Super + Shift + Space` | Gemini mit aktuellem Zwischenablage-Kontext |
 | `Super + V` | Clipboard-History (`cliphist`) |
 | `Super + Return` | Terminal (`Ghostty`) |
+| `Super + A` | Antigravity öffnen |
 | `Super + E` | Dateimanager (`Nautilus`) |
 | `Super + B` | Browser (`Google Chrome`) |
 | `Super + W` | Neues Wallpaper + Material-3 Live-Reload |
