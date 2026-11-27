@@ -2,8 +2,10 @@ import GLib from "gi://GLib"
 import { Gtk } from "ags/gtk4"
 import { createState } from "ags"
 import {
+  autoReconnectLastPhone,
   connectPhoneWifi,
   fetchPhoneStatus,
+  loadLastPhoneTarget,
   openKdeConnect,
   openPhoneStorage,
   PhoneStatus,
@@ -20,12 +22,18 @@ export default function PhoneMenu() {
     screenRunning: false,
     kdeConnectId: "",
   })
-  const [wifiInput, setWifiInput] = createState("")
+  const [wifiInput, setWifiInput] = createState(loadLastPhoneTarget())
   const [feedback, setFeedback] = createState("")
 
   const refresh = () => {
     fetchPhoneStatus().then((res) => setStatus(res))
   }
+
+  // Beim Start / nach Reboot automatisch letztes Handy (ADB WLAN & KDE Connect) verbinden
+  GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, () => {
+    autoReconnectLastPhone().finally(refresh)
+    return GLib.SOURCE_REMOVE
+  })
 
   refresh()
   GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 10, () => {
@@ -40,7 +48,6 @@ export default function PhoneMenu() {
     connectPhoneWifi(addr)
       .then((out) => {
         setFeedback(out)
-        setWifiInput("")
         refresh()
       })
       .catch((e) => setFeedback(`⚠️ ${String(e?.message ?? e)}`))

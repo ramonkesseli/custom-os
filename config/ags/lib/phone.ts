@@ -1,4 +1,43 @@
+import GLib from "gi://GLib"
+import { readFile, writeFile } from "ags/file"
 import { execAsync } from "ags/process"
+
+const LAST_PHONE_FILE = `${GLib.get_home_dir()}/.config/custom-os/last-phone.json`
+
+export function loadLastPhoneTarget(): string {
+  try {
+    const parsed = JSON.parse(readFile(LAST_PHONE_FILE))
+    return typeof parsed?.lastWifiTarget === "string" ? parsed.lastWifiTarget : ""
+  } catch {
+    return ""
+  }
+}
+
+export function saveLastPhoneTarget(target: string): void {
+  const clean = target.trim()
+  if (!clean || !clean.includes(":")) return
+  try {
+    GLib.mkdir_with_parents(`${GLib.get_home_dir()}/.config/custom-os`, 0o755)
+    writeFile(LAST_PHONE_FILE, JSON.stringify({ lastWifiTarget: clean }, null, 2))
+  } catch {
+    // ignorieren
+  }
+}
+
+export async function autoReconnectLastPhone(): Promise<void> {
+  // 1. KDE Connect Daemon im Hintergrund sicherstellen (verbindet gekoppelte Geräte automatisch)
+  execAsync([
+    "bash",
+    "-c",
+    "command -v kdeconnectd >/dev/null && (pgrep -x kdeconnectd >/dev/null || nohup kdeconnectd >/dev/null 2>&1 &); command -v kdeconnect-cli >/dev/null && kdeconnect-cli --refresh >/dev/null 2>&1 || true",
+  ]).catch(() => {})
+
+  // 2. Letztes bekanntes WLAN-ADB-Gerät automatisch wieder verbinden
+  const lastTarget = loadLastPhoneTarget()
+  if (lastTarget) {
+    await execAsync(["timeout", "4", "adb", "connect", lastTarget]).catch(() => {})
+  }
+}
 
 export interface PhoneStatus {
   connected: boolean
@@ -52,11 +91,13 @@ export async function fetchPhoneStatus(): Promise<PhoneStatus> {
       if (state === "device") {
         const modelMatch = line.match(/model:(\S+)/)
         const model = modelMatch ? modelMatch[1].replace(/_/g, " ") : serial
+        const isWifi = serial.includes(":")
+        if (isWifi) saveLastPhoneTarget(serial)
         return {
           connected: true,
           serial,
           model,
-          transport: serial.includes(":") ? "wifi" : "usb",
+          transport: isWifi ? "wifi" : "usb",
           screenRunning,
           kdeConnectId,
         }
@@ -152,6 +193,9 @@ export async function connectPhoneWifi(address: string): Promise<string> {
   if (!target) throw new Error("Bitte IP:Port angeben (z. B. 192.168.0.50:5555)")
   const finalTarget = target.includes(":") ? target : `${target}:5555`
   const out = await execAsync(["adb", "connect", finalTarget])
+  if (out.toLowerCase().includes("connected")) {
+    saveLastPhoneTarget(finalTarget)
+  }
   return out.trim()
 }
 
@@ -166,7 +210,11 @@ export async function switchUsbToWifi(serial: string): Promise<string> {
     throw new Error("WLAN-IP des Handys nicht gefunden (WLAN auf dem Handy aktiv?)")
   }
   await execAsync(["adb", "-s", serial, "tcpip", "5555"])
-  const res = await execAsync(["adb", "connect", `${ip}:5555`])
+  const target = `${ip}:5555`
+  const res = await execAsync(["adb", "connect", target])
+  if (res.toLowerCase().includes("connected")) {
+    saveLastPhoneTarget(target)
+  }
   return res.trim()
 }
 
