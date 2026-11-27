@@ -118,6 +118,7 @@ sudo resolvconf -u || true
 # 6. Dotfiles verlinken & Konfiguration initialisieren
 echo "[6/7] Verlinke Dotfiles und initialisiere Material-3 Theme..."
 bash "${REPO_DIR}/scripts/link-dotfiles.sh"
+bash "${REPO_DIR}/scripts/setup-google-apps.sh"
 
 # VM-spezifische Hyprland-Overrides setzen, falls in VM
 VM_CONF="${HOME}/.config/hypr/vm_overrides.lua"
