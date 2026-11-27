@@ -1,4 +1,5 @@
-import { execAsync } from "astal/process"
+import GLib from "gi://GLib"
+import { execAsync } from "ags/process"
 
 export interface LocalResult {
   kind: "calc" | "app" | "file" | "clipboard"
@@ -32,6 +33,7 @@ export function evaluateMath(query: string): string | null {
  */
 export async function searchLocalFiles(query: string): Promise<LocalResult[]> {
   if (query.trim().length < 2) return []
+  const home = GLib.get_home_dir()
   try {
     const out = await execAsync([
       "fd",
@@ -41,7 +43,7 @@ export async function searchLocalFiles(query: string): Promise<LocalResult[]> {
       "5",
       "--ignore-case",
       query.trim(),
-      process.env.HOME || "/home",
+      home,
     ])
     return out
       .split("\n")
@@ -50,7 +52,7 @@ export async function searchLocalFiles(query: string): Promise<LocalResult[]> {
       .map((filePath) => ({
         kind: "file" as const,
         title: filePath.split("/").pop() || filePath,
-        subtitle: filePath.replace(process.env.HOME || "", "~"),
+        subtitle: filePath.replace(home, "~"),
         icon: "folder-symbolic",
         onActivate: () => {
           execAsync(["xdg-open", filePath]).catch(() => {})

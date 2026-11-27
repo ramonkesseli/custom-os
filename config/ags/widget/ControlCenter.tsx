@@ -1,31 +1,32 @@
-import { Gtk } from "astal/gtk4"
-import { Variable, bind } from "astal"
-import { execAsync } from "astal/process"
+import GLib from "gi://GLib"
+import { Gtk } from "ags/gtk4"
+import { Accessor, createState } from "ags"
+import { execAsync } from "ags/process"
 import { loadConfig } from "../lib/config"
 
 interface ControlCenterProps {
-  focusMode: Variable<boolean>
+  focusMode: Accessor<boolean>
   onToggleFocus: () => void
 }
 
 export default function ControlCenter({ focusMode, onToggleFocus }: ControlCenterProps) {
-  const volume = Variable("50%")
-  const vpnActive = Variable(false)
-  const battery = Variable("")
+  const [volume, setVolume] = createState("50%")
+  const [vpnActive, setVpnActive] = createState(false)
+  const [battery, setBattery] = createState("")
 
   const wgIface = loadConfig().wireguard.interface
 
   const refreshState = () => {
     execAsync(["pamixer", "--get-volume-human"])
-      .then((v) => volume.set(v.trim()))
+      .then((v) => setVolume(v.trim()))
       .catch(() => {})
 
     execAsync(["bash", "-c", `ip link show ${wgIface} >/dev/null 2>&1 && echo up || echo down`])
-      .then((s) => vpnActive.set(s.trim() === "up"))
-      .catch(() => vpnActive.set(false))
+      .then((s) => setVpnActive(s.trim() === "up"))
+      .catch(() => setVpnActive(false))
 
     execAsync(["bash", "-c", "cat /sys/class/power_supply/BAT*/capacity 2>/dev/null | head -n 1 || true"])
-      .then((b) => battery.set(b.trim() ? `${b.trim()}%` : ""))
+      .then((b) => setBattery(b.trim() ? `${b.trim()}%` : ""))
       .catch(() => {})
   }
 
@@ -33,15 +34,20 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
 
   const toggleWireguard = () => {
     const cmd = vpnActive.get() ? `pkexec wg-quick down ${wgIface}` : `pkexec wg-quick up ${wgIface}`
-    execAsync(["bash", "-c", cmd]).finally(() => setTimeout(refreshState, 600))
+    execAsync(["bash", "-c", cmd]).finally(() => {
+      GLib.timeout_add(GLib.PRIORITY_DEFAULT, 600, () => {
+        refreshState()
+        return GLib.SOURCE_REMOVE
+      })
+    })
   }
 
   return (
     <menubutton cssClasses={["pill"]} onNotifyActive={(self) => self.active && refreshState()}>
       <box spacing={8}>
-        <label label={bind(vpnActive).as((up) => (up ? "󰌾 WG" : "󰖩"))} />
-        <label label={bind(volume).as((v) => `󰕾 ${v}`)} />
-        <label visible={bind(battery).as((b) => b.length > 0)} label={bind(battery).as((b) => `󰁹 ${b}`)} />
+        <label label={vpnActive((up) => (up ? "󰌾 WG" : "󰖩"))} />
+        <label label={volume((v) => `󰕾 ${v}`)} />
+        <label visible={battery((b) => b.length > 0)} label={battery((b) => `󰁹 ${b}`)} />
       </box>
 
       <popover>
@@ -50,17 +56,17 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
 
           <box spacing={8} homogeneous>
             <button
-              cssClasses={bind(vpnActive).as((up) => ["pill", up ? "active" : ""])}
+              cssClasses={vpnActive((up) => ["pill", up ? "active" : ""])}
               onClicked={toggleWireguard}
             >
-              <label label={bind(vpnActive).as((up) => (up ? "WireGuard: An" : "WireGuard: Aus"))} />
+              <label label={vpnActive((up) => (up ? "WireGuard: An" : "WireGuard: Aus"))} />
             </button>
 
             <button
-              cssClasses={bind(focusMode).as((f) => ["pill", f ? "active" : ""])}
+              cssClasses={focusMode((f) => ["pill", f ? "active" : ""])}
               onClicked={onToggleFocus}
             >
-              <label label={bind(focusMode).as((f) => (f ? "Fokus: An" : "Fokus-Modus"))} />
+              <label label={focusMode((f) => (f ? "Fokus: An" : "Fokus-Modus"))} />
             </button>
           </box>
 

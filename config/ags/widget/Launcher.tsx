@@ -1,6 +1,8 @@
-import { App, Astal, Gdk, Gtk } from "astal/gtk4"
-import { Variable, bind } from "astal"
-import { execAsync } from "astal/process"
+import GLib from "gi://GLib"
+import app from "ags/gtk4/app"
+import { Astal, Gdk, Gtk } from "ags/gtk4"
+import { createState, For } from "ags"
+import { execAsync } from "ags/process"
 import Apps from "gi://AstalApps"
 import { loadConfig } from "../lib/config"
 import {
@@ -23,18 +25,18 @@ export interface LauncherController {
 
 export default function createLauncher(): LauncherController {
   const apps = new Apps.Apps()
-  const visible = Variable(false)
-  const query = Variable("")
-  const results = Variable<LocalResult[]>([])
-  const selectedIndex = Variable(0)
+  const [visible, setVisible] = createState(false)
+  const [query, setQuery] = createState("")
+  const [results, setResults] = createState<LocalResult[]>([])
+  const [selectedIndex, setSelectedIndex] = createState(0)
 
   // AI-State
-  const aiOpen = Variable(false)
-  const aiLoading = Variable(false)
-  const aiProvider = Variable<AiProvider>(loadConfig().ai.defaultProvider)
-  const aiAnswer = Variable("")
-  const aiHistory = Variable<ChatMessage[]>([])
-  const followUpText = Variable("")
+  const [aiOpen, setAiOpen] = createState(false)
+  const [aiLoading, setAiLoading] = createState(false)
+  const [aiProvider, setAiProvider] = createState<AiProvider>(loadConfig().ai.defaultProvider)
+  const [aiAnswer, setAiAnswer] = createState("")
+  const [aiHistory, setAiHistory] = createState<ChatMessage[]>([])
+  const [followUpText, setFollowUpText] = createState("")
   let activeStream: StreamHandle | null = null
   let searchEntryRef: Gtk.Entry | null = null
 
@@ -45,17 +47,17 @@ export default function createLauncher(): LauncherController {
   const resetAi = () => {
     activeStream?.cancel()
     activeStream = null
-    aiOpen.set(false)
-    aiLoading.set(false)
-    aiAnswer.set("")
-    aiHistory.set([])
-    followUpText.set("")
+    setAiOpen(false)
+    setAiLoading(false)
+    setAiAnswer("")
+    setAiHistory([])
+    setFollowUpText("")
   }
 
   const closeLauncher = () => {
     activeStream?.cancel()
     activeStream = null
-    visible.set(false)
+    setVisible(false)
   }
 
   const askAi = (promptText: string, appendToHistory = false) => {
@@ -67,10 +69,10 @@ export default function createLauncher(): LauncherController {
       ? [...aiHistory.get(), { role: "user", content: cleanPrompt }]
       : [{ role: "user", content: cleanPrompt }]
 
-    aiHistory.set(nextHistory)
-    aiOpen.set(true)
-    aiLoading.set(true)
-    aiAnswer.set("")
+    setAiHistory(nextHistory)
+    setAiOpen(true)
+    setAiLoading(true)
+    setAiAnswer("")
 
     let accumulated = ""
     activeStream = streamAiResponse(
@@ -78,46 +80,43 @@ export default function createLauncher(): LauncherController {
       nextHistory,
       (delta) => {
         accumulated += delta
-        aiAnswer.set(accumulated)
+        setAiAnswer(accumulated)
       },
       () => {
-        aiLoading.set(false)
+        setAiLoading(false)
         if (accumulated) {
-          aiHistory.set([...nextHistory, { role: "assistant", content: accumulated }])
+          setAiHistory([...nextHistory, { role: "assistant", content: accumulated }])
         }
       },
       (err) => {
-        aiLoading.set(false)
-        aiAnswer.set(`⚠️ ${err}`)
+        setAiLoading(false)
+        setAiAnswer(`⚠️ ${err}`)
       },
     )
   }
 
   const updateLocalResults = async (raw: string) => {
     const q = raw.trim()
-    selectedIndex.set(0)
+    setSelectedIndex(0)
 
     if (!q) {
-      results.set([])
+      setResults([])
       return
     }
 
-    // Direktmodus für Zwischenablage: 'cb ...'
     if (q.toLowerCase().startsWith("cb ")) {
       const clipItems = await searchClipboardHistory(q.slice(3))
-      results.set(clipItems)
+      setResults(clipItems)
       return
     }
 
-    // Direktmodus für KI: '? ...'
     if (q.startsWith("?")) {
-      results.set([])
+      setResults([])
       return
     }
 
     const items: LocalResult[] = []
 
-    // 1. Taschenrechner (0 ms)
     const mathVal = evaluateMath(q)
     if (mathVal !== null) {
       items.push({
@@ -132,27 +131,25 @@ export default function createLauncher(): LauncherController {
       })
     }
 
-    // 2. Apps (0 ms)
     const matchedApps = apps.fuzzy_query(q).slice(0, 5)
-    for (const app of matchedApps) {
+    for (const appItem of matchedApps) {
       items.push({
         kind: "app",
-        title: app.name,
-        subtitle: app.description || "Anwendung öffnen",
-        icon: app.iconName || "application-x-executable-symbolic",
+        title: appItem.name,
+        subtitle: appItem.description || "Anwendung öffnen",
+        icon: appItem.iconName || "application-x-executable-symbolic",
         onActivate: () => {
-          app.launch()
+          appItem.launch()
           closeLauncher()
         },
       })
     }
 
-    results.set(items)
+    setResults(items)
 
-    // 3. Lokale Dateien asynchron via fd anhängen
     const files = await searchLocalFiles(q)
     if (query.get().trim() === q) {
-      results.set([...items, ...files].slice(0, 8))
+      setResults([...items, ...files].slice(0, 8))
     }
   }
 
@@ -186,55 +183,63 @@ export default function createLauncher(): LauncherController {
     }
 
     resetAi()
-    query.set("")
-    results.set([])
-    visible.set(true)
+    setQuery("")
+    setResults([])
+    setVisible(true)
 
     if (mode === "cliphist") {
-      query.set("cb ")
+      setQuery("cb ")
       const clipItems = await searchClipboardHistory("")
-      results.set(clipItems)
+      setResults(clipItems)
     } else if (mode === "clipboard") {
       const clip = await execAsync(["wl-paste", "--no-newline"]).catch(() => "")
       if (clip.trim()) {
         const prompt = `Erkläre oder hilf mir bei diesem Inhalt aus meiner Zwischenablage:\n\n\`\`\`\n${clip.slice(0, 3000)}\n\`\`\``
-        query.set("? Zwischenablage analysieren")
+        setQuery("? Zwischenablage analysieren")
         askAi(prompt, false)
       }
     }
 
-    setTimeout(() => searchEntryRef?.grab_focus(), 30)
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 30, () => {
+      searchEntryRef?.grab_focus()
+      return GLib.SOURCE_REMOVE
+    })
   }
 
-  // Layer-Shell Overlay-Fenster erstellen
+  const aiSegments = aiAnswer((ans) => parseMarkdownSegments(ans || "…"))
+
   const win = (
     <window
       name="custom-os-launcher"
       cssClasses={["Launcher"]}
-      visible={bind(visible)}
+      visible={visible}
       keymode={Astal.Keymode.EXCLUSIVE}
       layer={Astal.Layer.OVERLAY}
       anchor={Astal.WindowAnchor.TOP | Astal.WindowAnchor.BOTTOM | Astal.WindowAnchor.LEFT | Astal.WindowAnchor.RIGHT}
-      application={App}
-      onKeyPressed={(_self, keyval, _keycode, state) => {
-        if (keyval === Gdk.KEY_Escape) {
-          closeLauncher()
-          return true
-        }
-        if (keyval === Gdk.KEY_Return && (state & Gdk.ModifierType.SHIFT_MASK) !== 0) {
-          triggerPrimaryAction(true)
-          return true
-        }
-        if (keyval === Gdk.KEY_Down) {
-          const max = Math.max(0, results.get().length - 1)
-          selectedIndex.set(Math.min(max, selectedIndex.get() + 1))
-          return true
-        }
-        if (keyval === Gdk.KEY_Up) {
-          selectedIndex.set(Math.max(0, selectedIndex.get() - 1))
-          return true
-        }
-        return false
+      application={app}
+      $={(self) => {
+        const ctrl = new Gtk.EventControllerKey()
+        ctrl.connect("key-pressed", (_c, keyval, _keycode, state) => {
+          if (keyval === Gdk.KEY_Escape) {
+            closeLauncher()
+            return true
+          }
+          if (keyval === Gdk.KEY_Return && (state & Gdk.ModifierType.SHIFT_MASK) !== 0) {
+            triggerPrimaryAction(true)
+            return true
+          }
+          if (keyval === Gdk.KEY_Down) {
+            const max = Math.max(0, results.get().length - 1)
+            setSelectedIndex(Math.min(max, selectedIndex.get() + 1))
+            return true
+          }
+          if (keyval === Gdk.KEY_Up) {
+            setSelectedIndex(Math.max(0, selectedIndex.get() - 1))
+            return true
+          }
+          return false
+        })
+        self.add_controller(ctrl)
       }}
     >
       <box valign={Gtk.Align.START} halign={Gtk.Align.CENTER} marginTop={110}>
@@ -246,12 +251,12 @@ export default function createLauncher(): LauncherController {
               hexpand
               cssClasses={["search-entry"]}
               placeholderText="Apps, Dateien, Rechnen oder Gemini fragen (? ...)  ·  Shift+Enter = KI"
-              text={bind(query)}
-              setup={(self) => {
+              text={query}
+              $={(self) => {
                 searchEntryRef = self
               }}
               onNotifyText={(self) => {
-                query.set(self.text)
+                setQuery(self.text)
                 if (!aiOpen.get()) updateLocalResults(self.text)
               }}
               onActivate={() => triggerPrimaryAction(false)}
@@ -259,18 +264,18 @@ export default function createLauncher(): LauncherController {
             <button
               cssClasses={["provider-toggle"]}
               tooltipText="Wechseln zwischen Gemini (Cloud) und Ollama (Proxmox)"
-              onClicked={() => aiProvider.set(aiProvider.get() === "gemini" ? "ollama" : "gemini")}
+              onClicked={() => setAiProvider(aiProvider.get() === "gemini" ? "ollama" : "gemini")}
             >
-              <label label={bind(aiProvider).as((p) => (p === "gemini" ? "Gemini" : "Ollama"))} />
+              <label label={aiProvider((p) => (p === "gemini" ? "Gemini" : "Ollama"))} />
             </button>
           </box>
 
           {/* Lokale Treffer + automatisches Smart-Routing auf Gemini */}
-          <box orientation={Gtk.Orientation.VERTICAL} spacing={4} visible={bind(aiOpen).as((open) => !open)}>
-            {bind(results).as((list) =>
-              list.map((item, idx) => (
+          <box orientation={Gtk.Orientation.VERTICAL} spacing={4} visible={aiOpen((open) => !open)}>
+            <For each={results}>
+              {(item, idx) => (
                 <button
-                  cssClasses={bind(selectedIndex).as((sel) => ["result-item", sel === idx ? "selected" : ""])}
+                  cssClasses={selectedIndex((sel) => ["result-item", sel === idx.get() ? "selected" : ""])}
                   onClicked={() => item.onActivate()}
                 >
                   <box spacing={10} halign={Gtk.Align.START}>
@@ -281,16 +286,13 @@ export default function createLauncher(): LauncherController {
                     </box>
                   </box>
                 </button>
-              )),
-            )}
+              )}
+            </For>
 
-            {/* Gemini-Fallback-Option (wird hervorgehoben, wenn kein lokaler Treffer passt) */}
+            {/* Gemini-Fallback-Option */}
             <button
-              visible={bind(query).as((q) => q.trim().length > 0 && !q.toLowerCase().startsWith("cb "))}
-              cssClasses={bind(results).as((list) => [
-                "result-item",
-                list.length === 0 ? "ai-trigger" : "",
-              ])}
+              visible={query((q) => q.trim().length > 0 && !q.toLowerCase().startsWith("cb "))}
+              cssClasses={results((list) => ["result-item", list.length === 0 ? "ai-trigger" : ""])}
               onClicked={() => triggerPrimaryAction(true)}
             >
               <box spacing={10} halign={Gtk.Align.START}>
@@ -298,14 +300,14 @@ export default function createLauncher(): LauncherController {
                 <box orientation={Gtk.Orientation.VERTICAL}>
                   <label
                     halign={Gtk.Align.START}
-                    label={bind(aiProvider).as((p) =>
+                    label={aiProvider((p) =>
                       p === "gemini" ? "Gemini fragen" : "Lokales Ollama (Proxmox) fragen",
                     )}
                   />
                   <label
                     halign={Gtk.Align.START}
                     cssClasses={["card-subtitle"]}
-                    label={bind(query).as((q) => `„${q.replace(/^\?\s*/, "")}“ · Shift + Enter`)}
+                    label={query((q) => `„${q.replace(/^\?\s*/, "")}“ · Shift + Enter`)}
                   />
                 </box>
               </box>
@@ -313,13 +315,13 @@ export default function createLauncher(): LauncherController {
           </box>
 
           {/* Ausklappbare Material-3 KI-Antwortkarte */}
-          <box orientation={Gtk.Orientation.VERTICAL} cssClasses={["ai-response-card"]} spacing={10} visible={bind(aiOpen)}>
+          <box orientation={Gtk.Orientation.VERTICAL} cssClasses={["ai-response-card"]} spacing={10} visible={aiOpen}>
             <box hexpand>
               <label
                 hexpand
                 halign={Gtk.Align.START}
                 cssClasses={["card-title"]}
-                label={bind(aiLoading).as((loading) =>
+                label={aiLoading((loading) =>
                   loading
                     ? `${aiProvider.get() === "gemini" ? "Gemini" : "Ollama"} antwortet…`
                     : `${aiProvider.get() === "gemini" ? "Gemini" : "Ollama"} Antwort`,
@@ -332,12 +334,17 @@ export default function createLauncher(): LauncherController {
 
             <Gtk.ScrolledWindow maxContentHeight={360} propagateNaturalHeight>
               <box orientation={Gtk.Orientation.VERTICAL} spacing={8}>
-                {bind(aiAnswer).as((ans) =>
-                  parseMarkdownSegments(ans || "…").map((seg) =>
+                <For each={aiSegments}>
+                  {(seg) =>
                     seg.type === "code" ? (
                       <box orientation={Gtk.Orientation.VERTICAL} cssClasses={["code-block"]} spacing={6}>
                         <box hexpand>
-                          <label label={seg.language || "code"} cssClasses={["card-subtitle"]} hexpand halign={Gtk.Align.START} />
+                          <label
+                            label={seg.language || "code"}
+                            cssClasses={["card-subtitle"]}
+                            hexpand
+                            halign={Gtk.Align.START}
+                          />
                           <button cssClasses={["copy-btn"]} onClicked={() => copyToClipboard(seg.content)}>
                             <label label="Kopieren" />
                           </button>
@@ -352,9 +359,9 @@ export default function createLauncher(): LauncherController {
                       </box>
                     ) : (
                       <label label={seg.content} cssClasses={["ai-prose"]} halign={Gtk.Align.START} selectable wrap />
-                    ),
-                  ),
-                )}
+                    )
+                  }
+                </For>
               </box>
             </Gtk.ScrolledWindow>
 
@@ -364,12 +371,12 @@ export default function createLauncher(): LauncherController {
                 hexpand
                 cssClasses={["search-entry"]}
                 placeholderText="Rückfrage stellen…"
-                text={bind(followUpText)}
-                onNotifyText={(self) => followUpText.set(self.text)}
+                text={followUpText}
+                onNotifyText={(self) => setFollowUpText(self.text)}
                 onActivate={() => {
                   const q = followUpText.get().trim()
                   if (q) {
-                    followUpText.set("")
+                    setFollowUpText("")
                     askAi(q, true)
                   }
                 }}
@@ -379,7 +386,7 @@ export default function createLauncher(): LauncherController {
                 onClicked={() => {
                   const q = followUpText.get().trim()
                   if (q) {
-                    followUpText.set("")
+                    setFollowUpText("")
                     askAi(q, true)
                   }
                 }}

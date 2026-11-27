@@ -1,65 +1,64 @@
-import { App } from "astal/gtk4"
-import { Variable } from "astal"
-import { execAsync } from "astal/process"
+import app from "ags/gtk4/app"
+import { createState } from "ags"
+import { execAsync } from "ags/process"
 import style from "./styles/style.scss"
 import Bar from "./widget/Bar"
-import createLauncher from "./widget/Launcher"
+import createLauncher, { LauncherController } from "./widget/Launcher"
 
-App.start({
+const [focusMode, setFocusMode] = createState(false)
+let launcher: LauncherController | null = null
+
+const toggleFocus = () => {
+  const next = !focusMode.get()
+  setFocusMode(next)
+  if (next) {
+    execAsync(["bash", "-c", "pgrep -x hyprsunset >/dev/null || nohup hyprsunset -t 4800 >/dev/null 2>&1 &"]).catch(
+      () => {},
+    )
+  } else {
+    execAsync(["pkill", "-x", "hyprsunset"]).catch(() => {})
+  }
+}
+
+app.start({
   css: style,
-  main() {
-    const focusMode = Variable(false)
-    const launcher = createLauncher()
-
-    const toggleFocus = () => {
-      const next = !focusMode.get()
-      focusMode.set(next)
-      // Optionaler leichter Blaulichtfilter im Fokus-Modus via hyprsunset
-      if (next) {
-        execAsync(["bash", "-c", "pgrep -x hyprsunset >/dev/null || nohup hyprsunset -t 4800 >/dev/null 2>&1 &"]).catch(
-          () => {},
-        )
-      } else {
-        execAsync(["pkill", "-x", "hyprsunset"]).catch(() => {})
-      }
+  requestHandler(request: string, res: (response: any) => void) {
+    switch (request) {
+      case "toggle-launcher":
+        launcher?.toggle("default")
+        res("ok")
+        break
+      case "toggle-launcher-clipboard":
+        launcher?.toggle("clipboard")
+        res("ok")
+        break
+      case "toggle-launcher-cliphist":
+        launcher?.toggle("cliphist")
+        res("ok")
+        break
+      case "toggle-focus":
+        toggleFocus()
+        res("ok")
+        break
+      case "reload-style":
+        app.apply_css(style, true)
+        res("reloaded")
+        break
+      default:
+        res(`unknown request: ${request}`)
     }
+  },
+  main() {
+    launcher = createLauncher()
 
     // Statusleiste automatisch auf allen angeschlossenen Monitoren (1 oder 2) starten
-    App.get_monitors().map((monitor) =>
+    app.get_monitors().map((monitor) =>
       Bar({
         gdkmonitor: monitor,
         focusMode,
         onToggleFocus: toggleFocus,
-        onOpenLauncher: () => launcher.toggle("default"),
+        onOpenLauncher: () => launcher?.toggle("default"),
       }),
     )
-
-    // IPC-Requests von Hyprland-Keybinds (ags request ...)
-    App.connect("request", (_app, request: string, respond: (res: string) => void) => {
-      switch (request) {
-        case "toggle-launcher":
-          launcher.toggle("default")
-          respond("ok")
-          break
-        case "toggle-launcher-clipboard":
-          launcher.toggle("clipboard")
-          respond("ok")
-          break
-        case "toggle-launcher-cliphist":
-          launcher.toggle("cliphist")
-          respond("ok")
-          break
-        case "toggle-focus":
-          toggleFocus()
-          respond("ok")
-          break
-        case "reload-style":
-          App.apply_css(style, true)
-          respond("reloaded")
-          break
-        default:
-          respond(`unknown request: ${request}`)
-      }
-    })
   },
 })

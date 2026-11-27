@@ -1,5 +1,5 @@
-import { Gtk } from "astal/gtk4"
-import { Variable, bind } from "astal"
+import { Gtk } from "ags/gtk4"
+import { createState, For } from "ags"
 import {
   listRecentProjects,
   openProjectInEditor,
@@ -8,10 +8,10 @@ import {
 } from "../lib/projects"
 
 export default function ProjectsMenu() {
-  const projects = Variable<ProjectEntry[]>([])
+  const [projects, setProjects] = createState<ProjectEntry[]>([])
 
   const refresh = () => {
-    listRecentProjects().then((list) => projects.set(list))
+    listRecentProjects().then((list) => setProjects(list))
   }
 
   refresh()
@@ -31,36 +31,41 @@ export default function ProjectsMenu() {
             </button>
           </box>
 
+          <label
+            visible={projects((list) => list.length === 0)}
+            label="Keine Projekte in ~/Projects gefunden."
+            cssClasses={["card-subtitle"]}
+            halign={Gtk.Align.START}
+          />
+
           <box orientation={Gtk.Orientation.VERTICAL} spacing={6}>
-            {bind(projects).as((list) =>
-              list.length === 0
-                ? [<label label="Keine Projekte in ~/Projects gefunden." cssClasses={["card-subtitle"]} />]
-                : list.map((proj) => (
-                    <box cssClasses={["list-row"]} spacing={8}>
-                      <button
-                        hexpand
-                        cssClasses={["flat"]}
-                        onClicked={() => openProjectInEditor(proj.path)}
-                      >
-                        <box orientation={Gtk.Orientation.VERTICAL} halign={Gtk.Align.START}>
-                          <label label={proj.name} halign={Gtk.Align.START} />
-                          <label
-                            label={proj.branch ? `⎇ ${proj.branch}` : proj.path}
-                            cssClasses={["card-subtitle"]}
-                            halign={Gtk.Align.START}
-                          />
-                        </box>
-                      </button>
-                      <button
-                        cssClasses={["copy-btn"]}
-                        tooltipText="Im Terminal öffnen"
-                        onClicked={() => openProjectInTerminal(proj.path)}
-                      >
-                        <label label="" />
-                      </button>
+            <For each={projects}>
+              {(proj) => (
+                <box cssClasses={["list-row"]} spacing={8}>
+                  <button
+                    hexpand
+                    cssClasses={["flat"]}
+                    onClicked={() => openProjectInEditor(proj.path)}
+                  >
+                    <box orientation={Gtk.Orientation.VERTICAL} halign={Gtk.Align.START}>
+                      <label label={proj.name} halign={Gtk.Align.START} />
+                      <label
+                        label={proj.branch ? `⎇ ${proj.branch}` : proj.path}
+                        cssClasses={["card-subtitle"]}
+                        halign={Gtk.Align.START}
+                      />
                     </box>
-                  )),
-            )}
+                  </button>
+                  <button
+                    cssClasses={["copy-btn"]}
+                    tooltipText="Im Terminal öffnen"
+                    onClicked={() => openProjectInTerminal(proj.path)}
+                  >
+                    <label label="" />
+                  </button>
+                </box>
+              )}
+            </For>
           </box>
         </box>
       </popover>

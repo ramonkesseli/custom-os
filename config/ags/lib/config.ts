@@ -1,5 +1,5 @@
 import GLib from "gi://GLib"
-import { readFile } from "astal/file"
+import { readFile } from "ags/file"
 
 export interface ProxmoxGuestPin {
   vmid: number

@@ -1,9 +1,10 @@
-import { Gtk } from "astal/gtk4"
-import { Variable, bind } from "astal"
+import GLib from "gi://GLib"
+import { Gtk } from "ags/gtk4"
+import { createState, For } from "ags"
 import { controlProxmoxGuest, fetchProxmoxStatus, ProxmoxNodeStatus } from "../lib/proxmox"
 
 export default function ProxmoxMenu() {
-  const status = Variable<ProxmoxNodeStatus>({
+  const [status, setStatus] = createState<ProxmoxNodeStatus>({
     online: false,
     cpuPercent: 0,
     memPercent: 0,
@@ -11,24 +12,25 @@ export default function ProxmoxMenu() {
   })
 
   const refresh = () => {
-    fetchProxmoxStatus().then((res) => status.set(res))
+    fetchProxmoxStatus().then((res) => setStatus(res))
   }
 
   refresh()
-  // Alle 15 Sekunden aktualisieren
-  status.poll(15000, () => {
+  GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 15, () => {
     refresh()
-    return status.get()
+    return GLib.SOURCE_CONTINUE
   })
+
+  const guests = status((s) => s.guests)
 
   return (
     <menubutton
-      cssClasses={bind(status).as((s) => ["pill", s.online ? "status-online" : "status-offline"])}
+      cssClasses={status((s) => ["pill", s.online ? "status-online" : "status-offline"])}
       onNotifyActive={(self) => self.active && refresh()}
     >
       <box spacing={6}>
-        <label label={bind(status).as((s) => (s.online ? "● PVE" : "○ PVE"))} />
-        <label label={bind(status).as((s) => (s.online ? `${s.cpuPercent}%` : "Off"))} cssClasses={["card-subtitle"]} />
+        <label label={status((s) => (s.online ? "● PVE" : "○ PVE"))} />
+        <label label={status((s) => (s.online ? `${s.cpuPercent}%` : "Off"))} cssClasses={["card-subtitle"]} />
       </box>
 
       <popover>
@@ -43,7 +45,7 @@ export default function ProxmoxMenu() {
           <label
             halign={Gtk.Align.START}
             cssClasses={["card-subtitle"]}
-            label={bind(status).as((s) =>
+            label={status((s) =>
               s.online
                 ? `Online · CPU ${s.cpuPercent}% · RAM ${s.memPercent}%`
                 : `Offline (${s.error ?? "WireGuard aktiv?"})`,
@@ -51,8 +53,8 @@ export default function ProxmoxMenu() {
           />
 
           <box orientation={Gtk.Orientation.VERTICAL} spacing={6}>
-            {bind(status).as((s) =>
-              s.guests.map((g) => (
+            <For each={guests}>
+              {(g) => (
                 <box cssClasses={["list-row"]} spacing={8}>
                   <box orientation={Gtk.Orientation.VERTICAL} hexpand halign={Gtk.Align.START}>
                     <label label={`${g.name} (${g.vmid})`} halign={Gtk.Align.START} />
@@ -66,14 +68,19 @@ export default function ProxmoxMenu() {
                     cssClasses={["copy-btn"]}
                     onClicked={() => {
                       const action = g.status === "running" ? "shutdown" : "start"
-                      controlProxmoxGuest(g.type, g.vmid, action).then(() => setTimeout(refresh, 1500))
+                      controlProxmoxGuest(g.type, g.vmid, action).then(() => {
+                        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1500, () => {
+                          refresh()
+                          return GLib.SOURCE_REMOVE
+                        })
+                      })
                     }}
                   >
                     <label label={g.status === "running" ? "Stop" : "Start"} />
                   </button>
                 </box>
-              )),
-            )}
+              )}
+            </For>
           </box>
         </box>
       </popover>

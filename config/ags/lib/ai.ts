@@ -1,4 +1,4 @@
-import { subprocess } from "astal/process"
+import { subprocess } from "ags/process"
 import { loadConfig } from "./config"
 
 export type AiProvider = "gemini" | "ollama"
