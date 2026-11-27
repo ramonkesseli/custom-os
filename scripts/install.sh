@@ -46,7 +46,7 @@ PACMAN_PKGS=(
   ghostty git python python-pip python-virtualenv curl wget unzip
 
   # Typografie & Icons (Material-3 Look)
-  ttf-inter ttf-jetbrains-mono-nerd noto-fonts noto-fonts-emoji papirus-icon-theme
+  inter-font ttf-jetbrains-mono-nerd noto-fonts noto-fonts-emoji papirus-icon-theme
   adw-gtk-theme
 
   # Display Manager (minimal)
