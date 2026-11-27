@@ -50,10 +50,10 @@ cp -r /usr/share/archiso/configs/releng "${PROFILE_DIR}"
 
 # 3. ISO-Branding & Pakete anpassen
 echo "[3/5] Konfiguriere Custom-OS Branding, Schweizer Layout & Pakete..."
-sed -i 's/^iso_name=.*/iso_name="custom-os"/' "${PROFILE_DIR}/profiledef.sh"
-sed -i 's/^iso_label=.*/iso_label="CUSTOM_OS_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"/' "${PROFILE_DIR}/profiledef.sh"
-sed -i 's/^iso_publisher=.*/iso_publisher="Ramon Kesseli <https:\/\/github.com\/ramonkesseli\/custom-os>"/' "${PROFILE_DIR}/profiledef.sh"
-sed -i 's/^iso_application=.*/iso_application="Custom OS Live & Installer (Material-3 + Hyprland + Gemini)"/' "${PROFILE_DIR}/profiledef.sh"
+sed -i 's|^iso_name=.*|iso_name="custom-os"|' "${PROFILE_DIR}/profiledef.sh"
+sed -i 's|^iso_label=.*|iso_label="CUSTOM_OS_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"|' "${PROFILE_DIR}/profiledef.sh"
+sed -i 's|^iso_publisher=.*|iso_publisher="Ramon Kesseli <https://github.com/ramonkesseli/custom-os>"|' "${PROFILE_DIR}/profiledef.sh"
+sed -i 's|^iso_application=.*|iso_application="Custom OS Live + Installer (Material-3 + Hyprland + Gemini)"|' "${PROFILE_DIR}/profiledef.sh"
 
 # Nützliche Live-Pakete ergänzen
 cat >> "${PROFILE_DIR}/packages.x86_64" <<'EOF'
