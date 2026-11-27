@@ -101,10 +101,12 @@ else
   sudo systemctl enable --now thermald || true
 fi
 
-# 5. Locale & Tastaturlayout (de_CH) sicherstellen
-echo "[5/7] Konfiguriere Schweizer Tastaturlayout (ch / de_CH)..."
+# 5. Locale, Tastaturlayout (de_CH) & passwortloser WireGuard-Toggle
+echo "[5/7] Konfiguriere Schweizer Tastaturlayout (ch / de_CH) & WireGuard-Rechte..."
 sudo localectl set-x11-keymap ch || true
 echo "KEYMAP=sg-latin1" | sudo tee /etc/vconsole.conf >/dev/null
+echo "%wheel ALL=(root) NOPASSWD: /usr/bin/wg-quick" | sudo tee /etc/sudoers.d/custom-os-wireguard >/dev/null
+sudo chmod 440 /etc/sudoers.d/custom-os-wireguard
 
 # 6. Dotfiles verlinken & Konfiguration initialisieren
 echo "[6/7] Verlinke Dotfiles und initialisiere Material-3 Theme..."

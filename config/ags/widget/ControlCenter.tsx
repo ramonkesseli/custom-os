@@ -166,13 +166,28 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
   refreshState()
 
   const toggleWireguard = () => {
-    const cmd = vpnActive.get() ? `pkexec wg-quick down ${wgIface}` : `pkexec wg-quick up ${wgIface}`
-    execAsync(["bash", "-c", cmd]).finally(() => {
-      GLib.timeout_add(GLib.PRIORITY_DEFAULT, 600, () => {
-        refreshState()
-        return GLib.SOURCE_REMOVE
+    const action = vpnActive.get() ? "down" : "up"
+    setStatusMsg(`WireGuard (${wgIface}) wird ${action === "up" ? "gestartet" : "gestoppt"}…`)
+    execAsync(["sudo", "-n", "/usr/bin/wg-quick", action, wgIface])
+      .then(() => {
+        setStatusMsg(`✓ WireGuard (${wgIface}): ${action === "up" ? "An" : "Aus"}`)
       })
-    })
+      .catch((e) => {
+        const msg = String(e?.message ?? e)
+        if (msg.includes("password") || msg.includes("Passwort")) {
+          setStatusMsg("⚠️ sudo-Regel für wg-quick fehlt (install.sh)")
+        } else if (msg.includes("does not exist")) {
+          setStatusMsg(`⚠️ /etc/wireguard/${wgIface}.conf fehlt`)
+        } else {
+          setStatusMsg(`⚠️ WireGuard-Fehler (${wgIface})`)
+        }
+      })
+      .finally(() => {
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
+          refreshState()
+          return GLib.SOURCE_REMOVE
+        })
+      })
   }
 
   const cyclePowerProfile = () => {
