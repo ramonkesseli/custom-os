@@ -2,8 +2,8 @@
 reload_apps = false
 
 [templates.hyprland]
-input_path = "~/.config/matugen/templates/hyprland-colors.conf"
-output_path = "~/.config/hypr/conf/colors.conf"
+input_path = "~/.config/matugen/templates/hyprland-colors.lua"
+output_path = "~/.config/hypr/colors.lua"
 
 [templates.ags]
 input_path = "~/.config/matugen/templates/ags-colors.scss"

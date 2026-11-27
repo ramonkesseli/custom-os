@@ -29,7 +29,7 @@ if pgrep -x swww-daemon >/dev/null; then
 fi
 
 # 2. Material-3 Palette neu generieren (Hyprland, AGS, Ghostty, GTK4)
-matugen image "${TARGET}" --mode dark
+matugen image "${TARGET}" --mode dark --source-color-index 0
 
 # 3. Hyprland & AGS CSS live neu laden
 hyprctl reload >/dev/null 2>&1 || true

@@ -107,18 +107,19 @@ echo "[6/7] Verlinke Dotfiles und initialisiere Material-3 Theme..."
 bash "${REPO_DIR}/scripts/link-dotfiles.sh"
 
 # VM-spezifische Hyprland-Overrides setzen, falls in VM
-VM_CONF="${HOME}/.config/hypr/conf/vm-overrides.conf"
+VM_CONF="${HOME}/.config/hypr/vm_overrides.lua"
 if ${IS_VM}; then
   cat > "${VM_CONF}" <<'EOF'
-# Automatisch generiert für Proxmox / VirtIO-GPU VM
-env = WLR_NO_HARDWARE_CURSORS,1
-env = LIBGL_ALWAYS_SOFTWARE,0
-cursor {
-    no_hardware_cursors = true
-}
+-- Automatisch generiert für Proxmox / VirtIO-GPU VM
+hl.env("WLR_NO_HARDWARE_CURSORS", "1")
+hl.config({
+    cursor = {
+        no_hardware_cursors = true,
+    },
+})
 EOF
 else
-  echo "# Bare-Metal Modus (keine VM-Overrides aktiv)" > "${VM_CONF}"
+  echo "-- Bare-Metal Modus (keine VM-Overrides aktiv)" > "${VM_CONF}"
 fi
 
 # Beispiel-Konfiguration für Custom-OS (Gemini, Proxmox, Ollama, WireGuard) anlegen
@@ -165,7 +166,7 @@ fi
 # Matugen Initial-Generierung
 if command -v matugen &>/dev/null; then
   FIRST_WALL="$(find "${WALL_DIR}" -maxdepth 1 -type f | head -n 1)"
-  [[ -n "${FIRST_WALL}" ]] && matugen image "${FIRST_WALL}" --mode dark || true
+  [[ -n "${FIRST_WALL}" ]] && matugen image "${FIRST_WALL}" --mode dark --source-color-index 0 || true
 fi
 
 # GTK Dark Mode aktivieren
