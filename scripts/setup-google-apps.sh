@@ -90,5 +90,11 @@ for mime in "${OFFICE_MIMES[@]}"; do
   xdg-mime default google-office-handler.desktop "${mime}" || true
 done
 
+# 6. Spotify nativer Wayland-Start (verhindert XWayland-Abbruch unter Hyprland)
+if [[ -f /usr/share/applications/spotify.desktop ]]; then
+  sed 's|^Exec=spotify.*|Exec=spotify --enable-features=UseOzonePlatform --ozone-platform=wayland %U|' \
+    /usr/share/applications/spotify.desktop > "${APP_DIR}/spotify.desktop"
+fi
+
 update-desktop-database "${APP_DIR}" >/dev/null 2>&1 || true
-echo "[OK] Google Docs, Sheets, Slides, Drive & Office-Dateizuordnung eingerichtet."
+echo "[OK] Google Docs, Sheets, Slides, Drive, Spotify-Wayland & Office-Dateizuordnung eingerichtet."
