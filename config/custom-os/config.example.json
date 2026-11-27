@@ -33,5 +33,10 @@
     { "name": "Proxmox VE", "url": "https://192.168.0.91:8006", "keywords": ["pve", "proxmox", "server"] },
     { "name": "Homelab Monitor", "url": "http://192.168.0.111:3001", "keywords": ["monitor", "uptime", "homelab"] },
     { "name": "Preisjaeger CH", "url": "http://192.168.0.115", "keywords": ["preis", "deals"] }
-  ]
+  ],
+  "google": {
+    "calendarIcalUrl": "",
+    "gmailEmail": "",
+    "gmailAppPassword": ""
+  }
 }

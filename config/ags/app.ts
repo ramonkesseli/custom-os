@@ -8,6 +8,7 @@ import createLauncher, { LauncherController } from "./widget/Launcher"
 import NotificationPopups from "./widget/Notifications"
 import createOsd, { OsdController } from "./widget/Osd"
 import createHelpOverlay, { HelpOverlayController } from "./widget/HelpOverlay"
+import DesktopWidgets from "./widget/DesktopWidgets"
 
 const [focusMode, setFocusMode] = createState(false)
 let launcher: LauncherController | null = null
@@ -78,7 +79,8 @@ app.start({
     NotificationPopups()
 
     // Statusleiste automatisch auf allen angeschlossenen Monitoren (1 oder 2) starten
-    app.get_monitors().map((monitor) =>
+    const monitors = app.get_monitors()
+    monitors.map((monitor) =>
       Bar({
         gdkmonitor: monitor,
         focusMode,
@@ -86,5 +88,10 @@ app.start({
         onOpenLauncher: () => launcher?.toggle("default"),
       }),
     )
+
+    // Material-3 Desktop-Widgets auf dem Hauptmonitor einbinden
+    if (monitors.length > 0) {
+      DesktopWidgets({ gdkmonitor: monitors[0] })
+    }
   },
 })

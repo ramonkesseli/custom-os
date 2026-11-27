@@ -4,6 +4,7 @@ import { Gtk } from "ags/gtk4"
 import { Accessor, createState, For } from "ags"
 import { execAsync } from "ags/process"
 import { loadConfig } from "../lib/config"
+import { DesktopWidgetsState, toggleWidget, widgetsState } from "../lib/widgets"
 
 interface ControlCenterProps {
   focusMode: Accessor<boolean>
@@ -33,6 +34,14 @@ const POWER_LABELS: Record<string, string> = {
   performance: "Leistung",
 }
 
+const WIDGET_TOGGLES: Array<{ key: keyof DesktopWidgetsState; label: string }> = [
+  { key: "clock", label: "󰥔 Desktop-Uhr" },
+  { key: "devices", label: "󰁹 Geräte & Akkus" },
+  { key: "calendar", label: "󰃭 Google Kalender" },
+  { key: "gmail", label: "󰊫 Gmail Posteingang" },
+  { key: "notes", label: "󱞁 Quick-Notizen" },
+]
+
 export default function ControlCenter({ focusMode, onToggleFocus }: ControlCenterProps) {
   const [volumeNum, setVolumeNum] = createState(50)
   const [muted, setMuted] = createState(false)
@@ -43,7 +52,7 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
   const [powerProfile, setPowerProfile] = createState("balanced")
 
   // Aufklappbare Sektionen im Kontrollzentrum
-  const [activePanel, setActivePanel] = createState<"none" | "wifi" | "bt" | "wallpaper">("none")
+  const [activePanel, setActivePanel] = createState<"none" | "wifi" | "bt" | "wallpaper" | "widgets">("none")
   const [wifiList, setWifiList] = createState<WifiNetwork[]>([])
   const [btList, setBtList] = createState<BtDevice[]>([])
   const [wallpapers, setWallpapers] = createState<WallpaperItem[]>([])
@@ -180,7 +189,7 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
       .catch(() => {})
   }
 
-  const togglePanel = (panel: "wifi" | "bt" | "wallpaper") => {
+  const togglePanel = (panel: "wifi" | "bt" | "wallpaper" | "widgets") => {
     if (activePanel.get() === panel) {
       setActivePanel("none")
       setStatusMsg("")
@@ -316,11 +325,20 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
             >
               <label label="󰂯 Bluetooth" />
             </button>
+          </box>
+
+          <box spacing={8} homogeneous>
             <button
               cssClasses={activePanel((p) => (p === "wallpaper" ? ["pill", "active"] : ["pill"]))}
               onClicked={() => togglePanel("wallpaper")}
             >
               <label label="󰸉 Theme" />
+            </button>
+            <button
+              cssClasses={activePanel((p) => (p === "widgets" ? ["pill", "active"] : ["pill"]))}
+              onClicked={() => togglePanel("widgets")}
+            >
+              <label label="󰕮 Widgets" />
             </button>
           </box>
 
@@ -328,6 +346,26 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
           <button cssClasses={["pill"]} onClicked={cyclePowerProfile}>
             <label label={powerProfile((p) => `⚡ Energieprofil: ${POWER_LABELS[p] ?? p}`)} />
           </button>
+
+          {/* Aufklappbare Desktop-Widget Einstellungen */}
+          <box
+            orientation={Gtk.Orientation.VERTICAL}
+            spacing={6}
+            visible={activePanel((p) => p === "widgets")}
+          >
+            <label label="Desktop-Widgets" cssClasses={["card-subtitle"]} halign={Gtk.Align.START} />
+            {WIDGET_TOGGLES.map((item) => (
+              <button
+                cssClasses={widgetsState((s) => (s[item.key] ? ["pill", "active"] : ["list-row"]))}
+                onClicked={() => toggleWidget(item.key)}
+              >
+                <box hexpand spacing={8}>
+                  <label label={item.label} hexpand halign={Gtk.Align.START} />
+                  <label label={widgetsState((s) => (s[item.key] ? "An" : "Aus"))} cssClasses={["card-subtitle"]} />
+                </box>
+              </button>
+            ))}
+          </box>
 
           {/* Aufklappbares WLAN-Menü */}
           <box

@@ -41,6 +41,11 @@ export interface CustomOsConfig {
     terminalCommand: string
   }
   homelabLinks: HomelabLink[]
+  google: {
+    calendarIcalUrl: string
+    gmailEmail: string
+    gmailAppPassword: string
+  }
 }
 
 const DEFAULT_CONFIG: CustomOsConfig = {
@@ -69,6 +74,11 @@ const DEFAULT_CONFIG: CustomOsConfig = {
     terminalCommand: "ghostty",
   },
   homelabLinks: [],
+  google: {
+    calendarIcalUrl: "",
+    gmailEmail: "",
+    gmailAppPassword: "",
+  },
 }
 
 export function expandHome(p: string): string {
@@ -89,6 +99,7 @@ export function loadConfig(): CustomOsConfig {
       wireguard: { ...DEFAULT_CONFIG.wireguard, ...(parsed.wireguard ?? {}) },
       projects: { ...DEFAULT_CONFIG.projects, ...(parsed.projects ?? {}) },
       homelabLinks: Array.isArray(parsed.homelabLinks) ? parsed.homelabLinks : DEFAULT_CONFIG.homelabLinks,
+      google: { ...DEFAULT_CONFIG.google, ...(parsed.google ?? {}) },
     }
   } catch {
     return DEFAULT_CONFIG
