@@ -69,7 +69,7 @@ export default function Bar({ gdkmonitor, focusMode, onToggleFocus, onOpenLaunch
                 click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
                 click.set_button(Gdk.BUTTON_PRIMARY)
                 click.connect("pressed", () => {
-                  execAsync(["hyprctl", "dispatch", "workspace", String(id)]).catch(() =>
+                  execAsync(["hyprctl", "dispatch", `hl.dsp.focus({ workspace = ${id} })`]).catch(() =>
                     hypr?.dispatch("workspace", String(id)),
                   )
                 })
