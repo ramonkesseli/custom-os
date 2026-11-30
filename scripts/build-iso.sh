@@ -113,24 +113,49 @@ if ! ping -c 1 -W 3 archlinux.org >/dev/null 2>&1; then
 fi
 
 echo ""
-echo "Schritt 2: Starte archinstall mit Custom-OS Empfehlungen:"
-echo "  - Locales      : sg-latin1 / de_CH.UTF-8"
-echo "  - Disk         : Best-effort + LUKS-Verschlüsselung (empfohlen für Laptop!)"
-echo "  - Bootloader   : systemd-boot"
-echo "  - Hostname     : custom-os"
-echo "  - User         : dein Benutzer + Superuser (sudo) = Yes"
-echo "  - Profile      : Minimal"
-echo "  - Audio        : PipeWire"
-echo "  - Network      : Use NetworkManager"
-echo "  - Extra Pakete : git base-devel openssh github-cli"
-echo "  - Timezone     : Europe/Zurich"
-echo ""
-echo "WICHTIG: Am Ende von archinstall 'Exit archinstall' wählen (noch NICHT rebooten),"
-echo "damit Custom OS automatisch in dein neues System kopiert wird!"
+echo "Schritt 2: Starte archinstall (Schweiz, Minimal, PipeWire, NetworkManager, Pakete sind vorausgefüllt!)"
+echo "  Du musst nur noch auswählen:"
+echo "    1. Disk configuration (SSD + optional LUKS-Verschlüsselung)"
+echo "    2. Authentication -> User account (Benutzer + Superuser/sudo = Yes)"
+echo "    3. Install -> am Ende 'Exit archinstall' wählen!"
 echo ""
 read -rp "Enter drücken, um archinstall zu starten..."
 
-archinstall
+cat > /tmp/custom-os-archinstall.json <<'PRESET'
+{
+  "archinstall-language": "English",
+  "audio_config": {
+    "audio": "pipewire"
+  },
+  "bootloader": "Systemd-boot",
+  "hostname": "custom-os",
+  "kernels": ["linux"],
+  "locale_config": {
+    "kb_layout": "sg-latin1",
+    "sys_enc": "UTF-8",
+    "sys_lang": "de_CH.UTF-8"
+  },
+  "mirror_config": {
+    "mirror_regions": {
+      "Switzerland": []
+    }
+  },
+  "network_config": {
+    "type": "nm"
+  },
+  "ntp": true,
+  "packages": ["git", "base-devel", "openssh", "github-cli"],
+  "profile_config": {
+    "profile": {
+      "main": "Minimal"
+    }
+  },
+  "swap": true,
+  "timezone": "Europe/Zurich"
+}
+PRESET
+
+archinstall --config /tmp/custom-os-archinstall.json || archinstall
 
 echo ""
 echo "Schritt 3: Kopiere Custom-OS Repo ins neu installierte System..."
