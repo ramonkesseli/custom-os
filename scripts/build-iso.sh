@@ -136,7 +136,8 @@ echo ""
 echo "Schritt 3: Kopiere Custom-OS Repo ins neu installierte System..."
 TARGET_HOME=""
 for d in /mnt/home/*; do
-  if [[ -d "${d}" ]]; then
+  base="$(basename "${d}")"
+  if [[ -d "${d}" && "${base}" != "lost+found" ]] && grep -q "^${base}:" /mnt/etc/passwd 2>/dev/null; then
     TARGET_HOME="${d}"
     break
   fi
