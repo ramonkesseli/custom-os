@@ -187,6 +187,7 @@ export default function createLauncher(): LauncherController {
     }
 
     resetAi()
+    apps.reload()
     setQuery("")
     setResults([])
     setVisible(true)
