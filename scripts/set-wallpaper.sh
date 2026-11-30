@@ -19,6 +19,9 @@ if [[ -z "${TARGET}" || ! -f "${TARGET}" ]]; then
   exit 1
 fi
 
+# Aktuelles Wallpaper für hyprlock (Boot-Login & Lockscreen) merken
+ln -sf "${TARGET}" "${HOME}/.config/hypr/current-wallpaper.png"
+
 # 1. Wallpaper setzen (awww -> swww -> swaybg Fallback)
 if command -v awww &>/dev/null; then
   if ! pgrep -x awww-daemon >/dev/null; then

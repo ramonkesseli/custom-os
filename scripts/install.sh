@@ -190,16 +190,9 @@ gsettings set org.gnome.desktop.interface gtk-theme 'adw-gtk3-dark' || true
 gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark' || true
 gsettings set org.gnome.desktop.interface font-name 'Plus Jakarta Sans 11' || true
 
-# 7. greetd für direkten Hyprland-Start konfigurieren
-echo "[7/7] Konfiguriere greetd..."
-sudo tee /etc/greetd/config.toml >/dev/null <<'EOF'
-[terminal]
-vt = 1
-
-[default_session]
-command = "tuigreet --time --remember --cmd start-hyprland"
-user = "greeter"
-EOF
+# 7. Custom Material-3 Bootscreen (Plymouth) & nahtloser Hyprlock-Login
+echo "[7/7] Konfiguriere Material-3 Bootscreen & Hyprlock-Login..."
+bash "${REPO_DIR}/scripts/setup-boot-and-login.sh"
 
 echo ""
 echo "============================================================"
