@@ -167,7 +167,7 @@ fun refresh_callback () {
     bar_bg.sprite.SetOpacity(bar_op);
     bar_fg.sprite.SetOpacity(bar_op);
 
-    target_size = 130 + e * 770;
+    target_size = 130 + e * 320;
     angle = e * 2.35;
     scaled = logo.base.Scale(target_size, target_size).Rotate(angle);
     logo.sprite.SetImage(scaled);
@@ -327,17 +327,8 @@ command = "tuigreet --time --remember --cmd start-hyprland"
 user = "greeter"
 EOF
 
-# Nahtloser Übergang ohne kurzes Umschalten auf die Text-Konsole:
-# Plymouth bleibt bis zum Start von Hyprland/hyprlock aktiv (--retain-splash)
-sudo mkdir -p /etc/systemd/system/greetd.service.d
-sudo tee /etc/systemd/system/greetd.service.d/plymouth.conf >/dev/null <<'EOF'
-[Unit]
-After=plymouth-start.service systemd-user-sessions.service
-Conflicts=plymouth-quit.service
-
-[Service]
-ExecStartPre=-/usr/bin/plymouth quit --retain-splash
-EOF
+# Falls noch ein alter plymouth-Drop-in existiert, sauber entfernen (verhindert VT1-Freeze)
+sudo rm -f /etc/systemd/system/greetd.service.d/plymouth.conf
 sudo systemctl daemon-reload
 
 # Aktuelles Wallpaper als Lockscreen-Hintergrund bereitstellen
