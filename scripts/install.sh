@@ -133,10 +133,9 @@ cat <<'EOF' | sudo tee /etc/sudoers.d/custom-os-system >/dev/null
 EOF
 sudo chmod 440 /etc/sudoers.d/custom-os-system
 
-# NetworkManager + openresolv harmonisieren (verhindert 'resolvconf: signature mismatch' bei wg-quick)
-sudo mkdir -p /etc/NetworkManager/conf.d
-printf "[main]\nrc-manager=resolvconf\n" | sudo tee /etc/NetworkManager/conf.d/rc-manager.conf >/dev/null
-sudo resolvconf -u || true
+# DNS sauber über NetworkManager + systemd-resolved (funktioniert stabil mit WLAN-Wechsel & WireGuard)
+sudo rm -f /etc/NetworkManager/conf.d/rc-manager.conf
+sudo systemctl enable --now systemd-resolved || true
 
 # 6. Dotfiles verlinken & Konfiguration initialisieren
 echo "[6/7] Verlinke Dotfiles und initialisiere Material-3 Theme..."
