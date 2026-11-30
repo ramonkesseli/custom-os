@@ -13,14 +13,17 @@ interface ControlCenterProps {
 
 interface WifiNetwork {
   ssid: string
-  signal: string
+  signal: number
   active: boolean
+  secured: boolean
+  saved: boolean
 }
 
 interface BtDevice {
   mac: string
   name: string
   connected: boolean
+  paired: boolean
 }
 
 interface WallpaperItem {
@@ -50,6 +53,15 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
   const [vpnActive, setVpnActive] = createState(false)
   const [battery, setBattery] = createState("")
   const [powerProfile, setPowerProfile] = createState("balanced")
+
+  // Live-Status für WLAN & Bluetooth
+  const [wifiEnabled, setWifiEnabled] = createState(true)
+  const [activeWifi, setActiveWifi] = createState("")
+  const [wifiPwTarget, setWifiPwTarget] = createState("")
+  const [wifiPwInput, setWifiPwInput] = createState("")
+  const [btPowered, setBtPowered] = createState(true)
+  const [activeBt, setActiveBt] = createState("")
+  const [btScanning, setBtScanning] = createState(false)
 
   // Aufklappbare Sektionen im Kontrollzentrum
   const [activePanel, setActivePanel] = createState<"none" | "wifi" | "bt" | "wallpaper" | "widgets">("none")
@@ -124,47 +136,183 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
     execAsync(["bash", "-c", "powerprofilesctl get 2>/dev/null || echo balanced"])
       .then((p) => setPowerProfile(p.trim() || "balanced"))
       .catch(() => {})
+
+    execAsync(["bash", "-c", "nmcli radio wifi 2>/dev/null || echo enabled"])
+      .then((r) => setWifiEnabled(r.trim() === "enabled"))
+      .catch(() => {})
+
+    execAsync([
+      "bash",
+      "-c",
+      "nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | awk -F: '$1==\"yes\"{print $2; exit}' || true",
+    ])
+      .then((s) => setActiveWifi(s.trim()))
+      .catch(() => {})
+
+    execAsync(["bash", "-c", "bluetoothctl show 2>/dev/null | grep -q 'Powered: yes' && echo yes || echo no"])
+      .then((p) => setBtPowered(p.trim() === "yes"))
+      .catch(() => {})
+
+    execAsync([
+      "bash",
+      "-c",
+      "bluetoothctl devices Connected 2>/dev/null | head -n 1 | cut -d' ' -f3- || true",
+    ])
+      .then((b) => setActiveBt(b.trim()))
+      .catch(() => {})
   }
 
-  const loadWifi = () => {
-    setStatusMsg("Scanne WLAN…")
-    execAsync(["bash", "-c", "nmcli -t -f ACTIVE,SIGNAL,SSID dev wifi list 2>/dev/null | head -n 12 || true"])
+  const loadWifi = (rescan = false) => {
+    setStatusMsg(rescan ? "Suche WLAN-Netzwerke…" : "Lade WLAN…")
+    const cmd = rescan
+      ? "nmcli dev wifi rescan 2>/dev/null || true; sleep 1; nmcli -t -f NAME connection show 2>/dev/null | sed 's/^/SAVED:/'; nmcli -t -f ACTIVE,SIGNAL,SECURITY,SSID dev wifi list 2>/dev/null | head -n 20"
+      : "nmcli -t -f NAME connection show 2>/dev/null | sed 's/^/SAVED:/'; nmcli -t -f ACTIVE,SIGNAL,SECURITY,SSID dev wifi list 2>/dev/null | head -n 20"
+
+    execAsync(["bash", "-c", cmd])
       .then((out) => {
+        const savedSet = new Set<string>()
         const seen = new Set<string>()
         const items: WifiNetwork[] = []
+        let current = ""
+
         for (const line of out.split("\n")) {
-          const [active, signal, ...rest] = line.split(":")
-          const ssid = rest.join(":").trim()
+          if (line.startsWith("SAVED:")) {
+            savedSet.add(line.slice(6).trim())
+            continue
+          }
+          const parts = line.split(":")
+          if (parts.length < 4) continue
+          const active = parts[0] === "yes"
+          const signal = Number(parts[1]) || 0
+          const security = parts[2] || ""
+          const ssid = parts.slice(3).join(":").trim()
           if (!ssid || seen.has(ssid)) continue
           seen.add(ssid)
-          items.push({ ssid, signal: signal || "0", active: active === "yes" })
+          if (active) current = ssid
+          items.push({
+            ssid,
+            signal,
+            active,
+            secured: security.length > 0 && security !== "--",
+            saved: savedSet.has(ssid),
+          })
         }
+
+        items.sort((a, b) => Number(b.active) - Number(a.active) || Number(b.saved) - Number(a.saved) || b.signal - a.signal)
+        setActiveWifi(current)
         setWifiList(items)
-        setStatusMsg(items.length === 0 ? "Kein WLAN-Adapter gefunden (VM?)" : "")
+        setStatusMsg(items.length === 0 ? "Kein WLAN gefunden" : "")
       })
       .catch(() => setStatusMsg("nmcli nicht verfügbar"))
   }
 
+  const connectWifiWithPassword = (ssid: string, password: string) => {
+    if (!ssid) return
+    setStatusMsg(`Verbinde mit ${ssid}…`)
+    const args = password
+      ? ["nmcli", "dev", "wifi", "connect", ssid, "password", password]
+      : ["nmcli", "dev", "wifi", "connect", ssid]
+    execAsync(args)
+      .then(() => {
+        setWifiPwTarget("")
+        setWifiPwInput("")
+        setStatusMsg(`✓ Verbunden mit ${ssid}`)
+        refreshState()
+        loadWifi(false)
+      })
+      .catch(() => {
+        setStatusMsg(`⚠️ Verbindung fehlgeschlagen (Passwort prüfen)`)
+      })
+  }
+
+  const disconnectWifi = () => {
+    const cur = activeWifi.get()
+    if (!cur) return
+    setStatusMsg(`Trenne ${cur}…`)
+    execAsync(["nmcli", "con", "down", cur])
+      .then(() => {
+        setStatusMsg(`Getrennt von ${cur}`)
+        refreshState()
+        loadWifi(false)
+      })
+      .catch(() => setStatusMsg("⚠️ Trennen fehlgeschlagen"))
+  }
+
+  const toggleWifiRadio = () => {
+    const next = wifiEnabled.get() ? "off" : "on"
+    execAsync(["nmcli", "radio", "wifi", next])
+      .then(() => {
+        setWifiEnabled(next === "on")
+        if (next === "on") {
+          GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1200, () => {
+            loadWifi(true)
+            return GLib.SOURCE_REMOVE
+          })
+        } else {
+          setActiveWifi("")
+          setWifiList([])
+        }
+      })
+      .catch(() => {})
+  }
+
   const loadBluetooth = () => {
-    setStatusMsg("Lade Bluetooth-Geräte…")
     execAsync([
       "bash",
       "-c",
-      "bluetoothctl devices 2>/dev/null | while read -r _ mac name; do conn=$(bluetoothctl info \"$mac\" 2>/dev/null | grep -q 'Connected: yes' && echo yes || echo no); echo \"$conn|$mac|$name\"; done",
+      "bluetoothctl devices 2>/dev/null | while read -r _ mac name; do info=$(bluetoothctl info \"$mac\" 2>/dev/null); conn=$(echo \"$info\" | grep -q 'Connected: yes' && echo yes || echo no); pair=$(echo \"$info\" | grep -q 'Paired: yes' && echo yes || echo no); echo \"$conn|$pair|$mac|$name\"; done",
     ])
       .then((out) => {
         const items: BtDevice[] = out
           .split("\n")
           .filter(Boolean)
           .map((line) => {
-            const [conn, mac, ...rest] = line.split("|")
-            return { mac: mac || "", name: rest.join("|").trim() || mac || "Gerät", connected: conn === "yes" }
+            const [conn, pair, mac, ...rest] = line.split("|")
+            return {
+              mac: mac || "",
+              name: rest.join("|").trim() || mac || "Gerät",
+              connected: conn === "yes",
+              paired: pair === "yes",
+            }
           })
           .filter((d) => d.mac)
+          .sort((a, b) => Number(b.connected) - Number(a.connected) || Number(b.paired) - Number(a.paired))
         setBtList(items)
-        setStatusMsg(items.length === 0 ? "Keine gekoppelten Bluetooth-Geräte" : "")
+        const firstConn = items.find((d) => d.connected)
+        setActiveBt(firstConn ? firstConn.name : "")
+        if (items.length === 0) setStatusMsg("Keine Geräte – klicke auf 'Scannen'")
       })
       .catch(() => setStatusMsg("Bluetooth nicht verfügbar"))
+  }
+
+  const scanBluetooth = () => {
+    if (btScanning.get()) return
+    setBtScanning(true)
+    setStatusMsg("Suche Bluetooth-Geräte (6 Sek.)…")
+    execAsync(["bash", "-c", "bluetoothctl --timeout 6 scan on >/dev/null 2>&1 || true"])
+      .finally(() => {
+        setBtScanning(false)
+        setStatusMsg("")
+        loadBluetooth()
+      })
+  }
+
+  const toggleBtPower = () => {
+    const next = btPowered.get() ? "off" : "on"
+    execAsync(["bluetoothctl", "power", next])
+      .then(() => {
+        setBtPowered(next === "on")
+        if (next === "on") {
+          GLib.timeout_add(GLib.PRIORITY_DEFAULT, 600, () => {
+            loadBluetooth()
+            return GLib.SOURCE_REMOVE
+          })
+        } else {
+          setActiveBt("")
+          setBtList([])
+        }
+      })
+      .catch(() => {})
   }
 
   const loadWallpapers = () => {
@@ -317,13 +465,23 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
               cssClasses={activePanel((p) => (p === "wifi" ? ["pill", "active"] : ["pill"]))}
               onClicked={() => togglePanel("wifi")}
             >
-              <label label="󰖩 WLAN" />
+              <label
+                maxWidthChars={14}
+                label={activeWifi((ssid) =>
+                  !wifiEnabled.get() ? "󰖪 WLAN: Aus" : ssid ? `󰖩 ${ssid.slice(0, 12)}` : "󰖩 WLAN",
+                )}
+              />
             </button>
             <button
               cssClasses={activePanel((p) => (p === "bt" ? ["pill", "active"] : ["pill"]))}
               onClicked={() => togglePanel("bt")}
             >
-              <label label="󰂯 Bluetooth" />
+              <label
+                maxWidthChars={14}
+                label={activeBt((name) =>
+                  !btPowered.get() ? "󰂲 BT: Aus" : name ? `󰂱 ${name.slice(0, 11)}` : "󰂯 Bluetooth",
+                )}
+              />
             </button>
           </box>
 
@@ -380,72 +538,223 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
           {/* Aufklappbares WLAN-Menü */}
           <box
             orientation={Gtk.Orientation.VERTICAL}
-            spacing={6}
+            spacing={8}
             visible={activePanel((p) => p === "wifi")}
           >
-            <box hexpand>
-              <label label="WLAN-Netzwerke" cssClasses={["card-subtitle"]} hexpand halign={Gtk.Align.START} />
-              <button cssClasses={["copy-btn"]} onClicked={loadWifi}>
+            <box hexpand spacing={6}>
+              <label label="WLAN" cssClasses={["card-title"]} hexpand halign={Gtk.Align.START} />
+              <button cssClasses={["copy-btn"]} onClicked={toggleWifiRadio}>
+                <label label={wifiEnabled((en) => (en ? "Aus" : "An"))} />
+              </button>
+              <button cssClasses={["copy-btn"]} onClicked={() => loadWifi(true)} tooltipText="Neu scannen">
                 <label label="↻" />
               </button>
             </box>
-            <For each={wifiList}>
-              {(net) => (
+
+            {/* Aktuelle Verbindung klar hervorgehoben */}
+            <box cssClasses={["pill", "active"]} spacing={8} visible={activeWifi((s) => s.length > 0)}>
+              <label label={activeWifi((s) => `● ${s}`)} hexpand halign={Gtk.Align.START} />
+              <button cssClasses={["copy-btn"]} onClicked={disconnectWifi}>
+                <label label="Trennen" />
+              </button>
+            </box>
+
+            {/* Inline Passwort-Eingabe für neue verschlüsselte WLANs */}
+            <box
+              orientation={Gtk.Orientation.VERTICAL}
+              spacing={6}
+              cssClasses={["list-row"]}
+              visible={wifiPwTarget((t) => t.length > 0)}
+            >
+              <box hexpand spacing={6}>
+                <label
+                  label={wifiPwTarget((t) => `Passwort für „${t}“`)}
+                  cssClasses={["card-subtitle"]}
+                  hexpand
+                  halign={Gtk.Align.START}
+                />
                 <button
-                  cssClasses={["list-row"]}
+                  cssClasses={["copy-btn"]}
                   onClicked={() => {
-                    setStatusMsg(`Verbinde mit ${net.ssid}…`)
-                    execAsync(["nmcli", "dev", "wifi", "connect", net.ssid])
-                      .then(() => {
-                        setStatusMsg(`✓ Verbunden mit ${net.ssid}`)
-                        loadWifi()
-                      })
-                      .catch(() => setStatusMsg(`⚠️ Passwort nötig – nutze nm-connection-editor`))
+                    setWifiPwTarget("")
+                    setWifiPwInput("")
                   }}
                 >
-                  <box hexpand spacing={8}>
-                    <label label={net.active ? `● ${net.ssid}` : net.ssid} hexpand halign={Gtk.Align.START} />
-                    <label label={`${net.signal}%`} cssClasses={["card-subtitle"]} />
-                  </box>
+                  <label label="✕" />
                 </button>
-              )}
-            </For>
+              </box>
+              <box cssClasses={["search-box"]} spacing={6}>
+                <entry
+                  hexpand
+                  visibility={false}
+                  cssClasses={["search-entry"]}
+                  placeholderText="WLAN-Passwort eingeben…"
+                  text={wifiPwInput}
+                  onNotifyText={(self) => setWifiPwInput(self.text)}
+                  onActivate={() => connectWifiWithPassword(wifiPwTarget.get(), wifiPwInput.get())}
+                />
+                <button
+                  cssClasses={["copy-btn"]}
+                  onClicked={() => connectWifiWithPassword(wifiPwTarget.get(), wifiPwInput.get())}
+                >
+                  <label label="OK" />
+                </button>
+              </box>
+            </box>
+
+            <Gtk.ScrolledWindow
+              maxContentHeight={200}
+              maxContentWidth={295}
+              propagateNaturalHeight
+              hscrollbarPolicy={Gtk.PolicyType.NEVER}
+            >
+              <box orientation={Gtk.Orientation.VERTICAL} spacing={5}>
+                <For each={wifiList}>
+                  {(net) => {
+                    const sigIcon =
+                      net.signal >= 75 ? "󰤨" : net.signal >= 50 ? "󰤥" : net.signal >= 25 ? "󰤢" : "󰤟"
+                    return (
+                      <button
+                        cssClasses={net.active ? ["pill", "active"] : ["list-row"]}
+                        onClicked={() => {
+                          if (net.active) {
+                            disconnectWifi()
+                            return
+                          }
+                          if (net.saved || !net.secured) {
+                            setWifiPwTarget("")
+                            connectWifiWithPassword(net.ssid, "")
+                          } else {
+                            setWifiPwTarget(net.ssid)
+                            setWifiPwInput("")
+                            setStatusMsg("")
+                          }
+                        }}
+                      >
+                        <box hexpand spacing={8}>
+                          <label label={sigIcon} />
+                          <box orientation={Gtk.Orientation.VERTICAL} hexpand halign={Gtk.Align.START}>
+                            <label label={net.ssid} halign={Gtk.Align.START} />
+                            <label
+                              label={
+                                net.active
+                                  ? "Verbunden · Klick zum Trennen"
+                                  : net.saved
+                                    ? "Gespeichert · 1-Klick-Verbindung"
+                                    : net.secured
+                                      ? "󰌾 Passwort erforderlich"
+                                      : "Offenes Netzwerk"
+                              }
+                              cssClasses={["card-subtitle"]}
+                              halign={Gtk.Align.START}
+                            />
+                          </box>
+                          <label label={`${net.signal}%`} cssClasses={["card-subtitle"]} />
+                        </box>
+                      </button>
+                    )
+                  }}
+                </For>
+              </box>
+            </Gtk.ScrolledWindow>
           </box>
 
           {/* Aufklappbares Bluetooth-Menü */}
           <box
             orientation={Gtk.Orientation.VERTICAL}
-            spacing={6}
+            spacing={8}
             visible={activePanel((p) => p === "bt")}
           >
-            <box hexpand>
-              <label label="Bluetooth-Geräte" cssClasses={["card-subtitle"]} hexpand halign={Gtk.Align.START} />
-              <button cssClasses={["copy-btn"]} onClicked={loadBluetooth}>
-                <label label="↻" />
+            <box hexpand spacing={6}>
+              <label label="Bluetooth" cssClasses={["card-title"]} hexpand halign={Gtk.Align.START} />
+              <button cssClasses={["copy-btn"]} onClicked={toggleBtPower}>
+                <label label={btPowered((on) => (on ? "Aus" : "An"))} />
+              </button>
+              <button cssClasses={["copy-btn"]} onClicked={scanBluetooth}>
+                <label label={btScanning((s) => (s ? "Sucht…" : "Scannen"))} />
+              </button>
+              <button
+                cssClasses={["copy-btn"]}
+                tooltipText="Erweiterter Bluetooth-Manager (Blueman)"
+                onClicked={() => execAsync(["bash", "-c", "nohup blueman-manager >/dev/null 2>&1 &"]).catch(() => {})}
+              >
+                <label label="⚙" />
               </button>
             </box>
-            <For each={btList}>
-              {(dev) => (
-                <button
-                  cssClasses={["list-row"]}
-                  onClicked={() => {
-                    const action = dev.connected ? "disconnect" : "connect"
-                    setStatusMsg(`${dev.connected ? "Trenne" : "Verbinde"} ${dev.name}…`)
-                    execAsync(["bluetoothctl", action, dev.mac])
-                      .then(() => {
-                        setStatusMsg("")
-                        loadBluetooth()
-                      })
-                      .catch(() => setStatusMsg(`⚠️ Bluetooth-Aktion fehlgeschlagen`))
-                  }}
-                >
-                  <box hexpand spacing={8}>
-                    <label label={dev.connected ? `● ${dev.name}` : dev.name} hexpand halign={Gtk.Align.START} />
-                    <label label={dev.connected ? "Trennen" : "Verbinden"} cssClasses={["card-subtitle"]} />
-                  </box>
-                </button>
-              )}
-            </For>
+
+            {/* Aktuelles Bluetooth-Gerät klar hervorgehoben */}
+            <box cssClasses={["pill", "active"]} spacing={8} visible={activeBt((b) => b.length > 0)}>
+              <label label={activeBt((b) => `● Verbunden: ${b}`)} hexpand halign={Gtk.Align.START} />
+            </box>
+
+            <Gtk.ScrolledWindow
+              maxContentHeight={200}
+              maxContentWidth={295}
+              propagateNaturalHeight
+              hscrollbarPolicy={Gtk.PolicyType.NEVER}
+            >
+              <box orientation={Gtk.Orientation.VERTICAL} spacing={5}>
+                <For each={btList}>
+                  {(dev) => (
+                    <button
+                      cssClasses={dev.connected ? ["pill", "active"] : ["list-row"]}
+                      onClicked={() => {
+                        if (dev.connected) {
+                          setStatusMsg(`Trenne ${dev.name}…`)
+                          execAsync(["bluetoothctl", "disconnect", dev.mac])
+                            .then(() => {
+                              setStatusMsg(`Getrennt: ${dev.name}`)
+                              refreshState()
+                              loadBluetooth()
+                            })
+                            .catch(() => setStatusMsg("⚠️ Trennen fehlgeschlagen"))
+                        } else if (dev.paired) {
+                          setStatusMsg(`Verbinde ${dev.name}…`)
+                          execAsync(["bluetoothctl", "connect", dev.mac])
+                            .then(() => {
+                              setStatusMsg(`✓ Verbunden: ${dev.name}`)
+                              refreshState()
+                              loadBluetooth()
+                            })
+                            .catch(() => setStatusMsg("⚠️ Verbinden fehlgeschlagen (Gerät an?)"))
+                        } else {
+                          setStatusMsg(`Kopple ${dev.name}…`)
+                          execAsync([
+                            "bash",
+                            "-c",
+                            `bluetoothctl pair ${dev.mac} && bluetoothctl trust ${dev.mac} && bluetoothctl connect ${dev.mac}`,
+                          ])
+                            .then(() => {
+                              setStatusMsg(`✓ Gekoppelt & verbunden: ${dev.name}`)
+                              refreshState()
+                              loadBluetooth()
+                            })
+                            .catch(() => setStatusMsg("⚠️ Koppeln fehlgeschlagen – probier ⚙ Blueman"))
+                        }
+                      }}
+                    >
+                      <box hexpand spacing={8}>
+                        <label label={dev.connected ? "󰂱" : "󰂯"} />
+                        <box orientation={Gtk.Orientation.VERTICAL} hexpand halign={Gtk.Align.START}>
+                          <label label={dev.name} halign={Gtk.Align.START} />
+                          <label
+                            label={
+                              dev.connected
+                                ? "Verbunden · Klick zum Trennen"
+                                : dev.paired
+                                  ? "Gekoppelt · Klick zum Verbinden"
+                                  : "Neu gefunden · Klick zum Koppeln"
+                            }
+                            cssClasses={["card-subtitle"]}
+                            halign={Gtk.Align.START}
+                          />
+                        </box>
+                      </box>
+                    </button>
+                  )}
+                </For>
+              </box>
+            </Gtk.ScrolledWindow>
           </box>
 
           {/* Visueller Wallpaper- & Material-3-Theme-Picker */}
