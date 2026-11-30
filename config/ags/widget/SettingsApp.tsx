@@ -37,6 +37,20 @@ interface SnapshotItem {
   subject: string
 }
 
+interface SysInfoData {
+  os: string
+  kernel: string
+  host: string
+  device: string
+  cpu: string
+  gpu: string
+  ramText: string
+  ramPct: number
+  diskText: string
+  diskPct: number
+  uptime: string
+}
+
 export interface SettingsController {
   toggle: (tab?: SettingsTab) => void
 }
@@ -70,7 +84,19 @@ export default function createSettingsApp(): SettingsController {
   const [wallpapers, setWallpapers] = createState<WallpaperItem[]>([])
   const [powerProfile, setPowerProfile] = createState("balanced")
   const [nightLight, setNightLight] = createState(false)
-  const [sysInfo, setSysInfo] = createState("Lade Systeminfos…")
+  const [sysInfo, setSysInfo] = createState<SysInfoData>({
+    os: "Custom OS (Arch Linux)",
+    kernel: "…",
+    host: "…",
+    device: "…",
+    cpu: "…",
+    gpu: "…",
+    ramText: "…",
+    ramPct: 0,
+    diskText: "…",
+    diskPct: 0,
+    uptime: "…",
+  })
   const [statusMsg, setStatusMsg] = createState("")
   const [updateBusy, setUpdateBusy] = createState(false)
   const [updateInfo, setUpdateInfo] = createState<UpdateInfo>({
@@ -200,18 +226,105 @@ export default function createSettingsApp(): SettingsController {
   }
 
   const loadSystemInfo = () => {
-    execAsync([
-      "bash",
-      "-c",
-      `echo "OS: Custom OS (Arch Linux)"
-echo "Kernel: $(uname -r)"
-echo "Host: $(hostname)"
-echo "CPU: $(lscpu 2>/dev/null | awk -F: '/Model name/{gsub(/^ +/,"",$2); print $2; exit}')"
-echo "RAM: $(free -h | awk '/Mem:/{print $3 " / " $2}')"
-echo "Disk: $(df -h / | awk 'NR==2{print $3 " / " $2 " (" $5 ")"}')"`,
-    ])
-      .then((out) => setSysInfo(out.trim()))
-      .catch(() => setSysInfo("Systeminfo nicht verfügbar"))
+    const pyScript = `
+import json, os, platform, re, shutil, subprocess
+
+u = platform.uname()
+host = u.node or "archlinux"
+
+# Laptop-Modell aus DMI
+device = ""
+for p in ("/sys/devices/virtual/dmi/id/product_name", "/sys/devices/virtual/dmi/id/board_name"):
+    try:
+        v = open(p).read().strip()
+        if v and v.lower() not in ("default string", "to be filled by o.e.m.", "none"):
+            device = v
+            break
+    except Exception:
+        pass
+device_label = f"{device} ({host})" if device else host
+
+# CPU direkt aus /proc/cpuinfo (sprachunabhängig!)
+cpu = "Unbekannt"
+threads = os.cpu_count() or 1
+try:
+    for line in open("/proc/cpuinfo"):
+        if line.startswith("model name"):
+            raw = line.split(":", 1)[1].strip()
+            raw = re.sub(r"\\((R|TM)\\)", "", raw)
+            raw = re.sub(r"\\s+", " ", raw).replace(" CPU", "")
+            cpu = f"{raw} ({threads} Threads)"
+            break
+except Exception:
+    pass
+
+# GPU via lspci
+gpu = "Integrierte Grafik"
+try:
+    out = subprocess.check_output(["lspci"], text=True, stderr=subprocess.DEVNULL)
+    for line in out.splitlines():
+        if any(k in line for k in ("VGA compatible controller", "3D controller", "Display controller")):
+            g = line.split(": ", 1)[1].strip()
+            g = re.sub(r"\\s*\\(rev [^)]+\\)", "", g)
+            g = g.replace("Intel Corporation ", "Intel ").replace("Corporation ", "")
+            gpu = g[:52]
+            break
+except Exception:
+    pass
+
+# RAM direkt aus /proc/meminfo (sprachunabhängig!)
+ram_text, ram_pct = "–", 0
+try:
+    mem = {}
+    for line in open("/proc/meminfo"):
+        parts = line.split()
+        if len(parts) >= 2:
+            mem[parts[0].rstrip(":")] = int(parts[1])
+    total = mem.get("MemTotal", 0)
+    avail = mem.get("MemAvailable", mem.get("MemFree", 0))
+    used = max(0, total - avail)
+    if total > 0:
+        ram_pct = round(used * 100 / total)
+        ram_text = f"{used / 1048576:.1f} GB / {total / 1048576:.1f} GB ({ram_pct}%)"
+except Exception:
+    pass
+
+# Disk via shutil.disk_usage
+disk_text, disk_pct = "–", 0
+try:
+    du = shutil.disk_usage("/")
+    disk_pct = round(du.used * 100 / du.total) if du.total else 0
+    disk_text = f"{du.used / (1024**3):.1f} GB / {du.total / (1024**3):.1f} GB ({disk_pct}%)"
+except Exception:
+    pass
+
+# Uptime aus /proc/uptime
+uptime_str = "–"
+try:
+    secs = int(float(open("/proc/uptime").read().split()[0]))
+    h, rem = divmod(secs, 3600)
+    m = rem // 60
+    uptime_str = f"{h} Std. {m} Min." if h > 0 else f"{m} Min."
+except Exception:
+    pass
+
+print(json.dumps({
+    "os": "Custom OS · Arch Linux",
+    "kernel": u.release,
+    "host": host,
+    "device": device_label,
+    "cpu": cpu,
+    "gpu": gpu,
+    "ramText": ram_text,
+    "ramPct": ram_pct,
+    "diskText": disk_text,
+    "diskPct": disk_pct,
+    "uptime": uptime_str,
+}, ensure_ascii=False))
+`
+    execAsync(["python3", "-c", pyScript])
+      .then((out) => setSysInfo(JSON.parse(out)))
+      .catch(() => {})
 
     execAsync(["bash", "-c", "powerprofilesctl get 2>/dev/null || echo balanced"])
       .then((p) => setPowerProfile(p.trim() || "balanced"))
@@ -655,10 +768,52 @@ echo "Disk: $(df -h / | awk 'NR==2{print $3 " / " $2 " (" $5 ")"}')"`,
               </box>
 
               {/* TAB 6: System & Info */}
-              <box orientation={Gtk.Orientation.VERTICAL} spacing={10} visible={tab((t) => t === "system")}>
-                <label label="System & Custom-OS Dienste" cssClasses={["card-title"]} halign={Gtk.Align.START} />
-                <box cssClasses={["list-row"]}>
-                  <label label={sysInfo} cssClasses={["code-text"]} halign={Gtk.Align.START} selectable wrap />
+              <box orientation={Gtk.Orientation.VERTICAL} spacing={12} visible={tab((t) => t === "system")}>
+                {/* Hero-Header */}
+                <box cssClasses={["list-row"]} spacing={10} hexpand>
+                  <label label="✦" cssClasses={["pill", "accent"]} valign={Gtk.Align.CENTER} />
+                  <box orientation={Gtk.Orientation.VERTICAL} hexpand halign={Gtk.Align.START} spacing={2}>
+                    <label label={sysInfo((s) => s.os)} cssClasses={["card-title"]} halign={Gtk.Align.START} />
+                    <label
+                      label={sysInfo((s) => `Kernel ${s.kernel}  ·  Laufzeit ${s.uptime}`)}
+                      cssClasses={["card-subtitle"]}
+                      halign={Gtk.Align.START}
+                    />
+                  </box>
+                </box>
+
+                {/* Hardware-Details */}
+                <box orientation={Gtk.Orientation.VERTICAL} spacing={6}>
+                  <box cssClasses={["list-row"]} spacing={8} hexpand>
+                    <label label="󰌢 Gerät" cssClasses={["card-subtitle"]} />
+                    <label label={sysInfo((s) => s.device)} hexpand halign={Gtk.Align.END} wrap />
+                  </box>
+                  <box cssClasses={["list-row"]} spacing={8} hexpand>
+                    <label label="󰻠 Prozessor" cssClasses={["card-subtitle"]} />
+                    <label label={sysInfo((s) => s.cpu)} hexpand halign={Gtk.Align.END} wrap />
+                  </box>
+                  <box cssClasses={["list-row"]} spacing={8} hexpand>
+                    <label label="󰢮 Grafik" cssClasses={["card-subtitle"]} />
+                    <label label={sysInfo((s) => s.gpu)} hexpand halign={Gtk.Align.END} wrap />
+                  </box>
+
+                  {/* RAM mit Balken */}
+                  <box orientation={Gtk.Orientation.VERTICAL} cssClasses={["list-row"]} spacing={5}>
+                    <box hexpand>
+                      <label label="󰍛 Arbeitsspeicher" cssClasses={["card-subtitle"]} hexpand halign={Gtk.Align.START} />
+                      <label label={sysInfo((s) => s.ramText)} />
+                    </box>
+                    <levelbar minValue={0} maxValue={100} value={sysInfo((s) => s.ramPct)} cssClasses={["device-bar"]} />
+                  </box>
+
+                  {/* Speicherplatz mit Balken */}
+                  <box orientation={Gtk.Orientation.VERTICAL} cssClasses={["list-row"]} spacing={5}>
+                    <box hexpand>
+                      <label label="󰋊 Speicherplatz" cssClasses={["card-subtitle"]} hexpand halign={Gtk.Align.START} />
+                      <label label={sysInfo((s) => s.diskText)} />
+                    </box>
+                    <levelbar minValue={0} maxValue={100} value={sysInfo((s) => s.diskPct)} cssClasses={["device-bar"]} />
+                  </box>
                 </box>
 
                 <box spacing={8} homogeneous>
@@ -673,7 +828,7 @@ echo "Disk: $(df -h / | awk 'NR==2{print $3 " / " $2 " (" $5 ")"}')"`,
                       ]).catch(() => {})
                     }}
                   >
-                    <label label="󰒓 config.json bearbeiten" />
+                    <label label="󰒓 config.json" />
                   </button>
                   <button cssClasses={["pill"]} onClicked={() => setTab("updates")}>
                     <label label="󰚰 Updates & Snapshots" />
