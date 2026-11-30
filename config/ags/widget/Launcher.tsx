@@ -40,6 +40,38 @@ export default function createLauncher(): LauncherController {
   const [followUpText, setFollowUpText] = createState("")
   let activeStream: StreamHandle | null = null
   let searchEntryRef: Gtk.Entry | null = null
+  let resultsScrollRef: Gtk.ScrolledWindow | null = null
+  let resultsBoxRef: Gtk.Box | null = null
+
+  const scrollSelectedIntoView = (idx: number) => {
+    const scroll = resultsScrollRef
+    const box = resultsBoxRef
+    if (!scroll || !box) return
+    const vadj = scroll.get_vadjustment()
+    if (!vadj) return
+
+    let child: Gtk.Widget | null = box.get_first_child()
+    let i = 0
+    while (child && i < idx) {
+      child = child.get_next_sibling()
+      i++
+    }
+    if (!child) return
+
+    const [ok, rect] = child.compute_bounds(box)
+    if (!ok) return
+
+    const itemTop = rect.get_y()
+    const itemBottom = itemTop + rect.get_height()
+    const viewTop = vadj.get_value()
+    const viewBottom = viewTop + vadj.get_page_size()
+
+    if (itemBottom > viewBottom) {
+      vadj.set_value(itemBottom - vadj.get_page_size() + 6)
+    } else if (itemTop < viewTop) {
+      vadj.set_value(Math.max(0, itemTop - 6))
+    }
+  }
 
   const copyToClipboard = (text: string) => {
     execAsync(["bash", "-c", `printf '%s' ${JSON.stringify(text)} | wl-copy`]).catch(() => {})
@@ -265,11 +297,15 @@ export default function createLauncher(): LauncherController {
           }
           if (keyval === Gdk.KEY_Down) {
             const max = Math.max(0, results.get().length - 1)
-            setSelectedIndex(Math.min(max, selectedIndex.get() + 1))
+            const next = Math.min(max, selectedIndex.get() + 1)
+            setSelectedIndex(next)
+            scrollSelectedIntoView(next)
             return true
           }
           if (keyval === Gdk.KEY_Up) {
-            setSelectedIndex(Math.max(0, selectedIndex.get() - 1))
+            const next = Math.max(0, selectedIndex.get() - 1)
+            setSelectedIndex(next)
+            scrollSelectedIntoView(next)
             return true
           }
           return false
@@ -318,8 +354,17 @@ export default function createLauncher(): LauncherController {
               maxContentHeight={420}
               propagateNaturalHeight
               hscrollbarPolicy={Gtk.PolicyType.NEVER}
+              $={(self) => {
+                resultsScrollRef = self
+              }}
             >
-              <box orientation={Gtk.Orientation.VERTICAL} spacing={4}>
+              <box
+                orientation={Gtk.Orientation.VERTICAL}
+                spacing={4}
+                $={(self) => {
+                  resultsBoxRef = self
+                }}
+              >
                 <For each={results}>
                   {(item, idx) => (
                     <button
