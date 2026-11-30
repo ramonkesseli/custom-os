@@ -29,8 +29,9 @@ const toggleFocus = () => {
 
 app.start({
   css: style,
-  requestHandler(request: string, res: (response: any) => void) {
-    switch (request) {
+  requestHandler(request: string | string[], res: (response: any) => void) {
+    const cmd = (Array.isArray(request) ? request.join(" ") : String(request)).trim()
+    switch (cmd) {
       case "toggle-launcher":
         launcher?.toggle("default")
         res("ok")

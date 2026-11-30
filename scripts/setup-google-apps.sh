@@ -108,12 +108,13 @@ if [[ -f /usr/share/applications/spotify.desktop ]]; then
     /usr/share/applications/spotify.desktop > "${APP_DIR}/spotify.desktop"
 fi
 
-if command -v teams-for-linux >/dev/null 2>&1; then
-  cat > "${APP_DIR}/teams-for-linux.desktop" <<'EOF'
+TEAMS_BIN="$(command -v teams-for-linux 2>/dev/null || ls /opt/teams-for-linux/teams-for-linux /usr/bin/teams-for-linux 2>/dev/null | head -n 1 || true)"
+if [[ -n "${TEAMS_BIN}" ]]; then
+  cat > "${APP_DIR}/teams-for-linux.desktop" <<EOF
 [Desktop Entry]
 Name=Microsoft Teams
 Comment=Microsoft Teams (Wayland)
-Exec=teams-for-linux --enable-features=UseOzonePlatform --ozone-platform=wayland %U
+Exec=${TEAMS_BIN} --enable-features=UseOzonePlatform --ozone-platform=wayland %U
 Icon=teams-for-linux
 Terminal=false
 Type=Application
