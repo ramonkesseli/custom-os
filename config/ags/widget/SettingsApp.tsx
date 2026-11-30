@@ -6,11 +6,35 @@ import { createState, For } from "ags"
 import { execAsync } from "ags/process"
 import { toggleWidget, toggleWidgetSide, WidgetKey, widgetsState } from "../lib/widgets"
 
-type SettingsTab = "appearance" | "widgets" | "network" | "display" | "system"
+type SettingsTab = "appearance" | "widgets" | "network" | "display" | "updates" | "system"
 
 interface WallpaperItem {
   name: string
   path: string
+}
+
+interface UpdateEntry {
+  hash: string
+  subject: string
+}
+
+interface UpdateInfo {
+  ok: boolean
+  current: string
+  currentDate: string
+  currentSubject: string
+  behind: number
+  updates: UpdateEntry[]
+  bootChanged: boolean
+  error?: string
+}
+
+interface SnapshotItem {
+  id: string
+  created: string
+  reason: string
+  commit: string
+  subject: string
 }
 
 export interface SettingsController {
@@ -22,6 +46,7 @@ const TABS: Array<{ id: SettingsTab; label: string }> = [
   { id: "widgets", label: "󰕮 Desktop-Widgets" },
   { id: "network", label: "󰖩 Netzwerk & BT" },
   { id: "display", label: "󰍹 Anzeige & Akku" },
+  { id: "updates", label: "󰚰 Updates & Snapshots" },
   { id: "system", label: "󰒓 System & Info" },
 ]
 
@@ -47,6 +72,103 @@ export default function createSettingsApp(): SettingsController {
   const [nightLight, setNightLight] = createState(false)
   const [sysInfo, setSysInfo] = createState("Lade Systeminfos…")
   const [statusMsg, setStatusMsg] = createState("")
+  const [updateBusy, setUpdateBusy] = createState(false)
+  const [updateInfo, setUpdateInfo] = createState<UpdateInfo>({
+    ok: false,
+    current: "…",
+    currentDate: "",
+    currentSubject: "Prüfe aktuellen Stand…",
+    behind: 0,
+    updates: [],
+    bootChanged: false,
+  })
+  const [snapshots, setSnapshots] = createState<SnapshotItem[]>([])
+
+  const updateBin = `${GLib.get_home_dir()}/custom-os/scripts/update-manager.sh`
+
+  const loadSnapshots = () => {
+    execAsync(["bash", updateBin, "list"])
+      .then((out) => {
+        const parsed = JSON.parse(out)
+        if (Array.isArray(parsed)) setSnapshots(parsed)
+      })
+      .catch(() => {})
+  }
+
+  const checkUpdates = (showNotice = false) => {
+    if (showNotice) setStatusMsg("Suche auf GitHub nach Updates…")
+    execAsync(["bash", updateBin, "check"])
+      .then((out) => {
+        const parsed = JSON.parse(out) as UpdateInfo
+        setUpdateInfo(parsed)
+        if (showNotice) {
+          if (!parsed.ok) {
+            setStatusMsg(`⚠️ Update-Prüfung fehlgeschlagen: ${parsed.error ?? ""}`)
+          } else if (parsed.behind > 0) {
+            setStatusMsg(`● ${parsed.behind} neue(s) Update(s) verfügbar!`)
+          } else {
+            setStatusMsg("✓ Dein Custom OS ist auf dem neuesten Stand.")
+          }
+        }
+      })
+      .catch(() => {
+        if (showNotice) setStatusMsg("⚠️ Update-Prüfung fehlgeschlagen")
+      })
+  }
+
+  const createManualSnapshot = () => {
+    if (updateBusy.get()) return
+    setUpdateBusy(true)
+    setStatusMsg("Erstelle Snapshot…")
+    execAsync(["bash", updateBin, "snapshot", "Manueller Snapshot"])
+      .then(() => {
+        loadSnapshots()
+        setStatusMsg("✓ Snapshot erfolgreich gespeichert!")
+      })
+      .catch(() => setStatusMsg("⚠️ Snapshot konnte nicht erstellt werden"))
+      .finally(() => setUpdateBusy(false))
+  }
+
+  const runSystemUpdate = () => {
+    if (updateBusy.get()) return
+    setUpdateBusy(true)
+    setStatusMsg("Erstelle automatischen Snapshot & installiere Update…")
+    execAsync(["bash", updateBin, "apply"])
+      .then((out) => {
+        const res = JSON.parse(out)
+        loadSnapshots()
+        checkUpdates(false)
+        if (res.ok) {
+          setStatusMsg(
+            res.bootChanged
+              ? `✓ Update (${res.newCommit}) installiert & Snapshot gesichert! Hinweis: Bootscreen wurde geändert (über Button unten anwendbar).`
+              : `✓ Update (${res.newCommit}) installiert & Snapshot gesichert! Oberfläche startet neu…`,
+          )
+        } else {
+          setStatusMsg(`⚠️ Update fehlgeschlagen: ${res.error ?? ""}`)
+        }
+      })
+      .catch(() => setStatusMsg("⚠️ Update fehlgeschlagen — dein Snapshot bleibt erhalten"))
+      .finally(() => setUpdateBusy(false))
+  }
+
+  const rollbackSnapshot = (snap: SnapshotItem) => {
+    if (updateBusy.get()) return
+    setUpdateBusy(true)
+    setStatusMsg(`Springe zurück auf Snapshot ${snap.created} (${snap.commit})…`)
+    execAsync(["bash", updateBin, "rollback", snap.id])
+      .then((out) => {
+        const res = JSON.parse(out)
+        if (res.ok) {
+          checkUpdates(false)
+          setStatusMsg(`✓ Wiederhergestellt auf ${res.restoredCommit}! Oberfläche startet neu…`)
+        } else {
+          setStatusMsg(`⚠️ Rollback fehlgeschlagen: ${res.error ?? ""}`)
+        }
+      })
+      .catch(() => setStatusMsg("⚠️ Rollback fehlgeschlagen"))
+      .finally(() => setUpdateBusy(false))
+  }
 
   const loadWallpapers = () => {
     const dir = `${GLib.get_home_dir()}/Pictures/Wallpapers`
@@ -101,6 +223,8 @@ echo "Disk: $(df -h / | awk 'NR==2{print $3 " / " $2 " (" $5 ")"}')"`,
     setStatusMsg("")
     loadWallpapers()
     loadSystemInfo()
+    loadSnapshots()
+    checkUpdates(false)
     setVisible(true)
   }
 
@@ -407,7 +531,116 @@ echo "Disk: $(df -h / | awk 'NR==2{print $3 " / " $2 " (" $5 ")"}')"`,
                 </button>
               </box>
 
-              {/* TAB 5: System & Info */}
+              {/* TAB 5: Updates & Snapshots */}
+              <box orientation={Gtk.Orientation.VERTICAL} spacing={10} visible={tab((t) => t === "updates")}>
+                <label label="System-Updates & Snapshots" cssClasses={["card-title"]} halign={Gtk.Align.START} />
+
+                {/* Aktuelle Version & Update-Status */}
+                <box orientation={Gtk.Orientation.VERTICAL} spacing={4} cssClasses={["list-row"]}>
+                  <label
+                    label={updateInfo((u) =>
+                      u.behind > 0
+                        ? `● ${u.behind} neue(s) Update(s) verfügbar`
+                        : `✓ Aktuell (${u.current}${u.currentDate ? ` · ${u.currentDate}` : ""})`,
+                    )}
+                    halign={Gtk.Align.START}
+                  />
+                  <label
+                    label={updateInfo((u) => u.currentSubject)}
+                    cssClasses={["card-subtitle"]}
+                    halign={Gtk.Align.START}
+                    wrap
+                  />
+                </box>
+
+                {/* Liste der verfügbaren Updates (falls vorhanden) */}
+                <box
+                  orientation={Gtk.Orientation.VERTICAL}
+                  spacing={4}
+                  visible={updateInfo((u) => u.updates.length > 0)}
+                >
+                  <For each={updateInfo((u) => u.updates)}>
+                    {(upd) => (
+                      <box cssClasses={["list-row"]} spacing={6}>
+                        <label label={`• ${upd.hash}`} cssClasses={["card-subtitle"]} />
+                        <label label={upd.subject} halign={Gtk.Align.START} hexpand wrap />
+                      </box>
+                    )}
+                  </For>
+                </box>
+
+                {/* Update-Aktionen */}
+                <box spacing={8} homogeneous>
+                  <button cssClasses={["pill"]} onClicked={() => checkUpdates(true)}>
+                    <label label="󰑐 Nach Updates suchen" />
+                  </button>
+                  <button
+                    cssClasses={updateInfo((u) => (u.behind > 0 ? ["pill", "active"] : ["pill"]))}
+                    onClicked={runSystemUpdate}
+                  >
+                    <label label={updateBusy((b) => (b ? "Läuft…" : "󰚰 Jetzt aktualisieren"))} />
+                  </button>
+                </box>
+
+                <label
+                  label="Vor jedem Update wird automatisch ein Snapshot gespeichert, damit du bei Problemen mit 1 Klick zurückspringen kannst."
+                  cssClasses={["card-subtitle"]}
+                  halign={Gtk.Align.START}
+                  wrap
+                />
+
+                {/* Snapshots-Header + Manueller Snapshot */}
+                <box hexpand spacing={8} marginTop={6}>
+                  <label label="󰁯 Gespeicherte Snapshots" cssClasses={["card-title"]} hexpand halign={Gtk.Align.START} />
+                  <button cssClasses={["copy-btn"]} onClicked={createManualSnapshot} tooltipText="Jetzt einen Sicherungspunkt erstellen">
+                    <label label="+ Snapshot" />
+                  </button>
+                </box>
+
+                <label
+                  visible={snapshots((s) => s.length === 0)}
+                  label="Noch keine Snapshots vorhanden — werden automatisch vor jedem Update angelegt."
+                  cssClasses={["card-subtitle"]}
+                  halign={Gtk.Align.START}
+                  wrap
+                />
+
+                <Gtk.ScrolledWindow
+                  hscrollbarPolicy={Gtk.PolicyType.NEVER}
+                  vscrollbarPolicy={Gtk.PolicyType.AUTOMATIC}
+                  maxContentHeight={170}
+                  propagateNaturalHeight
+                  visible={snapshots((s) => s.length > 0)}
+                >
+                  <box orientation={Gtk.Orientation.VERTICAL} spacing={6}>
+                    <For each={snapshots}>
+                      {(snap) => (
+                        <box cssClasses={["list-row"]} spacing={8} hexpand>
+                          <box orientation={Gtk.Orientation.VERTICAL} hexpand halign={Gtk.Align.START}>
+                            <label label={`${snap.reason} · ${snap.created}`} halign={Gtk.Align.START} />
+                            <label
+                              label={`${snap.commit} — ${snap.subject}`}
+                              cssClasses={["card-subtitle"]}
+                              halign={Gtk.Align.START}
+                              wrap
+                            />
+                          </box>
+                          <button
+                            cssClasses={["copy-btn"]}
+                            valign={Gtk.Align.CENTER}
+                            tooltipText="Auf diesen Stand zurückspringen"
+                            onClicked={() => rollbackSnapshot(snap)}
+                          >
+                            <label label="↺ Zurück" />
+                          </button>
+                        </box>
+                      )}
+                    </For>
+                  </box>
+                </Gtk.ScrolledWindow>
+              </box>
+
+              {/* TAB 6: System & Info */}
               <box orientation={Gtk.Orientation.VERTICAL} spacing={10} visible={tab((t) => t === "system")}>
                 <label label="System & Custom-OS Dienste" cssClasses={["card-title"]} halign={Gtk.Align.START} />
                 <box cssClasses={["list-row"]}>
@@ -428,16 +661,8 @@ echo "Disk: $(df -h / | awk 'NR==2{print $3 " / " $2 " (" $5 ")"}')"`,
                   >
                     <label label="󰒓 config.json bearbeiten" />
                   </button>
-                  <button
-                    cssClasses={["pill"]}
-                    onClicked={() => {
-                      setStatusMsg("Aktualisiere Custom OS (git pull)…")
-                      execAsync(["bash", "-c", `cd "${GLib.get_home_dir()}/custom-os" && git pull && hyprctl reload`])
-                        .then(() => setStatusMsg("✓ Custom OS ist auf dem neuesten Stand!"))
-                        .catch(() => setStatusMsg("⚠️ Update fehlgeschlagen"))
-                    }}
-                  >
-                    <label label="󰚰 Custom OS updaten" />
+                  <button cssClasses={["pill"]} onClicked={() => setTab("updates")}>
+                    <label label="󰚰 Updates & Snapshots" />
                   </button>
                 </box>
 
