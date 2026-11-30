@@ -106,7 +106,17 @@ hl.animation({ leaf = "windowsOut", enabled = true, speed = 3.5, bezier = "m3Emp
 hl.animation({ leaf = "layers", enabled = true, speed = 4, bezier = "m3Emphasized", style = "popin 92%" })
 hl.animation({ leaf = "workspaces", enabled = true, speed = 4.5, bezier = "m3Emphasized", style = "slide" })
 
--- --- Touchpad 3-Finger-Geste (Laptop) ---
+-- --- Touchpad 3-Finger-Geste (Laptop, begrenzt auf Workspaces 1–4) ---
+hl.config({
+    gestures = {
+        workspace_swipe_create_new = false,
+    },
+})
+
+for i = 1, 4 do
+    hl.workspace_rule({ workspace = i, persistent = true })
+end
+
 hl.gesture({
     fingers = 3,
     direction = "horizontal",
