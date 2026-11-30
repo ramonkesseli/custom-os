@@ -589,6 +589,20 @@ echo "Disk: $(df -h / | awk 'NR==2{print $3 " / " $2 " (" $5 ")"}')"`,
                   wrap
                 />
 
+                <button
+                  cssClasses={["list-row"]}
+                  onClicked={() => {
+                    setVisible(false)
+                    execAsync([
+                      "bash",
+                      "-c",
+                      `nohup ghostty -e bash -c 'cd "$HOME/custom-os" && ./scripts/setup-boot-and-login.sh; echo ""; read -p "Enter zum Schliessen..."' >/dev/null 2>&1 &`,
+                    ]).catch(() => {})
+                  }}
+                >
+                  <label label="󰑓 Bootscreen & Login neu bauen (bei Boot-Updates)" halign={Gtk.Align.START} />
+                </button>
+
                 {/* Snapshots-Header + Manueller Snapshot */}
                 <box hexpand spacing={8} marginTop={6}>
                   <label label="󰁯 Gespeicherte Snapshots" cssClasses={["card-title"]} hexpand halign={Gtk.Align.START} />

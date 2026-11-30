@@ -184,9 +184,8 @@ fun refresh_callback () {
     if (offset > 156) offset = 312 - offset;
     bar_fg.sprite.SetX(bar_x + offset);
 
-    idle_angle = Math.Sin(frame * 0.045) * 0.22;
-    idle_size = 124 + Math.Sin(frame * 0.06) * 8;
-    scaled = logo.base.Scale(idle_size, idle_size).Rotate(idle_angle);
+    idle_size = 124 + Math.Sin(frame * 0.09) * 14;
+    scaled = logo.base.Scale(idle_size, idle_size);
     logo.sprite.SetImage(scaled);
     logo.sprite.SetX(cx - scaled.GetWidth() / 2);
     logo.sprite.SetY(cy - scaled.GetHeight() / 2 - 18);
