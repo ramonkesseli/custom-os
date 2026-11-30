@@ -780,7 +780,14 @@ print(json.dumps({
                     halign={Gtk.Align.START}
                     valign={Gtk.Align.CENTER}
                   >
-                    <label label="✦" hexpand vexpand halign={Gtk.Align.CENTER} valign={Gtk.Align.CENTER} xalign={0.5} yalign={0.5} />
+                    <image
+                      file={`${GLib.get_home_dir()}/.config/ags/assets/sparkle.svg`}
+                      pixelSize={20}
+                      hexpand
+                      vexpand
+                      halign={Gtk.Align.CENTER}
+                      valign={Gtk.Align.CENTER}
+                    />
                   </box>
                   <box orientation={Gtk.Orientation.VERTICAL} hexpand halign={Gtk.Align.START} spacing={2}>
                     <label label={sysInfo((s) => s.os)} cssClasses={["card-title"]} halign={Gtk.Align.START} />

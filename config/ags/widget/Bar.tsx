@@ -1,3 +1,4 @@
+import GLib from "gi://GLib"
 import app from "ags/gtk4/app"
 import { Astal, Gdk, Gtk } from "ags/gtk4"
 import { Accessor, createBinding } from "ags"
@@ -56,7 +57,12 @@ export default function Bar({ gdkmonitor, focusMode, onToggleFocus, onOpenLaunch
               self.add_controller(click)
             }}
           >
-            <label label="✦" halign={Gtk.Align.CENTER} valign={Gtk.Align.CENTER} xalign={0.5} yalign={0.5} />
+            <image
+              file={`${GLib.get_home_dir()}/.config/ags/assets/sparkle.svg`}
+              pixelSize={18}
+              halign={Gtk.Align.CENTER}
+              valign={Gtk.Align.CENTER}
+            />
           </button>
           {[1, 2, 3, 4].map((id) => (
             <button
