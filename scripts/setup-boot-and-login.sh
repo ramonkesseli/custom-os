@@ -47,14 +47,14 @@ def write_png(path, w, h, pixels):
     with open(path, "wb") as f:
         f.write(data)
 
-# 1. Sparkle-Logo (120x120, Material-3 Primary #b5c4ff)
-W, H = 120, 120
+# 1. Sparkle-Logo (200x200, Material-3 Primary #b5c4ff)
+W, H = 200, 200
 cx, cy = W / 2.0, H / 2.0
 px = bytearray(W * H * 4)
 for y in range(H):
     for x in range(W):
-        dx = abs(x - cx) / 52.0
-        dy = abs(y - cy) / 52.0
+        dx = abs(x - cx) / 86.0
+        dy = abs(y - cy) / 86.0
         # 4-zackiger Material-3 Sparkle (Astroid-Kurve)
         d = (dx ** 0.55) + (dy ** 0.55)
         if d <= 1.0:
@@ -80,6 +80,15 @@ for y in range(FH):
         i = (y * FW + x) * 4
         fpx[i:i+4] = bytes([181, 196, 255, 255])
 write_png("/usr/share/plymouth/themes/custom-os/bar-fg.png", FW, FH, fpx)
+
+# 4. Dunkler Übergangs-Schleier (16x16, Material-3 Surface #121318)
+VW, VH = 16, 16
+vpx = bytearray(VW * VH * 4)
+for y in range(VH):
+    for x in range(VW):
+        i = (y * VW + x) * 4
+        vpx[i:i+4] = bytes([18, 19, 24, 255])
+write_png("/usr/share/plymouth/themes/custom-os/veil.png", VW, VH, vpx)
 PY
 
 sudo tee "${THEME_DIR}/custom-os.plymouth" >/dev/null <<'EOF'
@@ -97,28 +106,91 @@ sudo tee "${THEME_DIR}/custom-os.script" >/dev/null <<'EOF'
 Window.SetBackgroundTopColor(0.071, 0.075, 0.094);
 Window.SetBackgroundBottomColor(0.071, 0.075, 0.094);
 
-logo.image = Image("logo.png");
-logo.sprite = Sprite(logo.image);
-logo.sprite.SetX(Window.GetWidth() / 2 - logo.image.GetWidth() / 2);
-logo.sprite.SetY(Window.GetHeight() / 2 - logo.image.GetHeight() / 2 - 24);
+screen_w = Window.GetWidth();
+screen_h = Window.GetHeight();
+cx = screen_w / 2;
+cy = screen_h / 2;
+
+logo.base = Image("logo.png");
+logo.sprite = Sprite(logo.base);
+logo.sprite.SetZ(10);
 
 bar_bg.image = Image("bar-bg.png");
 bar_bg.sprite = Sprite(bar_bg.image);
-bar_x = Window.GetWidth() / 2 - bar_bg.image.GetWidth() / 2;
-bar_y = Window.GetHeight() / 2 + 64;
+bar_x = cx - bar_bg.image.GetWidth() / 2;
+bar_y = cy + 88;
 bar_bg.sprite.SetX(bar_x);
 bar_bg.sprite.SetY(bar_y);
+bar_bg.sprite.SetZ(5);
 
 bar_fg.image = Image("bar-fg.png");
 bar_fg.sprite = Sprite(bar_fg.image);
 bar_fg.sprite.SetY(bar_y);
+bar_fg.sprite.SetZ(6);
 
+veil.image = Image("veil.png").Scale(screen_w, screen_h);
+veil.sprite = Sprite(veil.image);
+veil.sprite.SetX(0);
+veil.sprite.SetY(0);
+veil.sprite.SetZ(20);
+veil.sprite.SetOpacity(0);
+
+frame = 0;
 progress = 0;
+boot_prog = 0.0;
+zoom_t = 0.0;
+quitting = 0;
+
+fun progress_callback (duration, prog) {
+  boot_prog = prog;
+}
+Plymouth.SetBootProgressFunction(progress_callback);
+
+fun quit_callback () {
+  quitting = 1;
+}
+Plymouth.SetQuitFunction(quit_callback);
+
 fun refresh_callback () {
-  progress = (progress + 2) % 312;
-  offset = progress;
-  if (offset > 156) offset = 312 - offset;
-  bar_fg.sprite.SetX(bar_x + offset);
+  frame = frame + 1;
+
+  if (boot_prog >= 0.72 || quitting == 1) {
+    if (zoom_t < 1.0) {
+      zoom_t = zoom_t + 0.045;
+      if (zoom_t > 1.0) zoom_t = 1.0;
+    }
+
+    e = zoom_t * zoom_t * (3.0 - 2.0 * zoom_t);
+
+    bar_op = 1.0 - e * 2.5;
+    if (bar_op < 0.0) bar_op = 0.0;
+    bar_bg.sprite.SetOpacity(bar_op);
+    bar_fg.sprite.SetOpacity(bar_op);
+
+    target_size = 130 + e * 770;
+    angle = e * 2.35;
+    scaled = logo.base.Scale(target_size, target_size).Rotate(angle);
+    logo.sprite.SetImage(scaled);
+    logo.sprite.SetX(cx - scaled.GetWidth() / 2);
+    logo.sprite.SetY(cy - scaled.GetHeight() / 2);
+
+    veil_op = (e - 0.35) / 0.65;
+    if (veil_op < 0.0) veil_op = 0.0;
+    if (veil_op > 1.0) veil_op = 1.0;
+    veil.sprite.SetOpacity(veil_op);
+  } else {
+    progress = (progress + 3) % 312;
+    offset = progress;
+    if (offset > 156) offset = 312 - offset;
+    bar_fg.sprite.SetX(bar_x + offset);
+
+    idle_angle = Math.Sin(frame * 0.045) * 0.22;
+    idle_size = 124 + Math.Sin(frame * 0.06) * 8;
+    scaled = logo.base.Scale(idle_size, idle_size).Rotate(idle_angle);
+    logo.sprite.SetImage(scaled);
+    logo.sprite.SetX(cx - scaled.GetWidth() / 2);
+    logo.sprite.SetY(cy - scaled.GetHeight() / 2 - 18);
+  }
 }
 Plymouth.SetRefreshFunction(refresh_callback);
 
@@ -127,14 +199,14 @@ bullet_sprite = Sprite();
 fun display_password_callback (prompt, bullets) {
   prompt_img = Image.Text(prompt, 0.89, 0.89, 0.91);
   prompt_sprite.SetImage(prompt_img);
-  prompt_sprite.SetX(Window.GetWidth() / 2 - prompt_img.GetWidth() / 2);
+  prompt_sprite.SetX(cx - prompt_img.GetWidth() / 2);
   prompt_sprite.SetY(bar_y + 28);
 
   dots = "";
   for (i = 0; i < bullets; i++) dots += "• ";
   bullet_img = Image.Text(dots, 0.71, 0.77, 1.0);
   bullet_sprite.SetImage(bullet_img);
-  bullet_sprite.SetX(Window.GetWidth() / 2 - bullet_img.GetWidth() / 2);
+  bullet_sprite.SetX(cx - bullet_img.GetWidth() / 2);
   bullet_sprite.SetY(bar_y + 56);
 }
 Plymouth.SetDisplayPasswordFunction(display_password_callback);
@@ -254,6 +326,19 @@ user = "${TARGET_USER}"
 command = "tuigreet --time --remember --cmd start-hyprland"
 user = "greeter"
 EOF
+
+# Nahtloser Übergang ohne kurzes Umschalten auf die Text-Konsole:
+# Plymouth bleibt bis zum Start von Hyprland/hyprlock aktiv (--retain-splash)
+sudo mkdir -p /etc/systemd/system/greetd.service.d
+sudo tee /etc/systemd/system/greetd.service.d/plymouth.conf >/dev/null <<'EOF'
+[Unit]
+After=plymouth-start.service systemd-user-sessions.service
+Conflicts=plymouth-quit.service
+
+[Service]
+ExecStartPre=-/usr/bin/plymouth quit --retain-splash
+EOF
+sudo systemctl daemon-reload
 
 # Aktuelles Wallpaper als Lockscreen-Hintergrund bereitstellen
 WALL_FIRST="$(find "${HOME}/Pictures/Wallpapers" -maxdepth 1 -type f 2>/dev/null | head -n 1 || true)"

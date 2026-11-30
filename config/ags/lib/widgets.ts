@@ -47,8 +47,18 @@ export interface DeviceBattery {
   icon: string
 }
 
+export interface QuickNoteItem {
+  id: string
+  text: string
+  done: boolean
+}
+
 const WIDGETS_FILE = `${GLib.get_home_dir()}/.config/custom-os/widgets.json`
 const NOTES_FILE = `${GLib.get_home_dir()}/.config/custom-os/notes.txt`
+const NOTES_JSON_FILE = `${GLib.get_home_dir()}/.config/custom-os/notes.json`
+const CACHE_DIR = `${GLib.get_home_dir()}/.cache/custom-os`
+const CAL_CACHE_FILE = `${CACHE_DIR}/calendar.json`
+const GMAIL_CACHE_FILE = `${CACHE_DIR}/gmail.json`
 
 const DEFAULT_SIDES: Record<WidgetKey, WidgetSide> = {
   clock: "left",
@@ -112,18 +122,85 @@ export function toggleWidgetSide(key: WidgetKey): void {
   persistWidgetsState(next)
 }
 
-export function loadQuickNotes(): string {
+export function loadQuickNoteItems(): QuickNoteItem[] {
   try {
-    return readFile(NOTES_FILE)
+    const parsed = JSON.parse(readFile(NOTES_JSON_FILE))
+    if (Array.isArray(parsed)) {
+      return parsed.filter((x) => x && typeof x.text === "string").map((x, idx) => ({
+        id: String(x.id ?? idx),
+        text: String(x.text),
+        done: Boolean(x.done),
+      }))
+    }
   } catch {
-    return ""
+    // Fallback: alte notes.txt einmalig migrieren
+    try {
+      const legacy = readFile(NOTES_FILE).trim()
+      if (legacy) {
+        const items = legacy
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .map((text, idx) => ({ id: `${Date.now()}-${idx}`, text, done: false }))
+        saveQuickNoteItems(items)
+        return items
+      }
+    } catch {
+      // ignorieren
+    }
+  }
+  return []
+}
+
+export function saveQuickNoteItems(items: QuickNoteItem[]): void {
+  try {
+    GLib.mkdir_with_parents(`${GLib.get_home_dir()}/.config/custom-os`, 0o755)
+    writeFile(NOTES_JSON_FILE, JSON.stringify(items, null, 2))
+  } catch {
+    // ignorieren
   }
 }
 
-export function saveQuickNotes(text: string): void {
+export function loadCachedCalendar(): CalendarResult {
+  const configured = Boolean(loadConfig().google.calendarIcalUrl.trim())
+  if (!configured) return { configured: false, events: [] }
   try {
-    GLib.mkdir_with_parents(`${GLib.get_home_dir()}/.config/custom-os`, 0o755)
-    writeFile(NOTES_FILE, text)
+    const parsed = JSON.parse(readFile(CAL_CACHE_FILE))
+    return { configured: true, events: Array.isArray(parsed.events) ? parsed.events : [] }
+  } catch {
+    return { configured: true, events: [] }
+  }
+}
+
+function saveCachedCalendar(res: CalendarResult): void {
+  try {
+    GLib.mkdir_with_parents(CACHE_DIR, 0o755)
+    writeFile(CAL_CACHE_FILE, JSON.stringify({ events: res.events }))
+  } catch {
+    // ignorieren
+  }
+}
+
+export function loadCachedGmail(): GmailResult {
+  const { gmailEmail, gmailAppPassword } = loadConfig().google
+  const configured = Boolean(gmailEmail.trim() && gmailAppPassword.trim())
+  if (!configured) return { configured: false, unreadCount: 0, messages: [] }
+  try {
+    const parsed = JSON.parse(readFile(GMAIL_CACHE_FILE))
+    return {
+      configured: true,
+      unreadCount: Number(parsed.unreadCount ?? 0),
+      messages: Array.isArray(parsed.messages) ? parsed.messages : [],
+    }
+  } catch {
+    return { configured: true, unreadCount: 0, messages: [] }
+  }
+}
+
+function saveCachedGmail(res: GmailResult): void {
+  try {
+    GLib.mkdir_with_parents(CACHE_DIR, 0o755)
+    writeFile(GMAIL_CACHE_FILE, JSON.stringify({ unreadCount: res.unreadCount, messages: res.messages }))
   } catch {
     // ignorieren
   }
@@ -195,12 +272,17 @@ print(json.dumps({"events": [e[1] for e in events[:5]]}))
   try {
     const out = await execAsync(["python3", "-c", pyScript, url])
     const parsed = JSON.parse(out)
-    return {
-      configured: true,
-      events: parsed.events ?? [],
-      error: parsed.error,
+    if (!parsed.error) {
+      const res: CalendarResult = { configured: true, events: parsed.events ?? [] }
+      saveCachedCalendar(res)
+      return res
     }
+    const cached = loadCachedCalendar()
+    if (cached.events.length > 0) return cached
+    return { configured: true, events: [], error: parsed.error }
   } catch (e: any) {
+    const cached = loadCachedCalendar()
+    if (cached.events.length > 0) return cached
     return { configured: true, events: [], error: String(e?.message ?? e) }
   }
 }
@@ -260,13 +342,21 @@ except Exception as e:
   try {
     const out = await execAsync(["python3", "-c", pyScript])
     const parsed = JSON.parse(out)
-    return {
-      configured: true,
-      unreadCount: parsed.unreadCount ?? 0,
-      messages: parsed.messages ?? [],
-      error: parsed.error,
+    if (!parsed.error) {
+      const res: GmailResult = {
+        configured: true,
+        unreadCount: parsed.unreadCount ?? 0,
+        messages: parsed.messages ?? [],
+      }
+      saveCachedGmail(res)
+      return res
     }
+    const cached = loadCachedGmail()
+    if (cached.messages.length > 0) return cached
+    return { configured: true, unreadCount: 0, messages: [], error: parsed.error }
   } catch (e: any) {
+    const cached = loadCachedGmail()
+    if (cached.messages.length > 0) return cached
     return { configured: true, unreadCount: 0, messages: [], error: String(e?.message ?? e) }
   }
 }

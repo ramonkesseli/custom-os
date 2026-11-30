@@ -11,8 +11,11 @@ import {
   fetchConnectedDevices,
   fetchGmailMessages,
   GmailResult,
-  loadQuickNotes,
-  saveQuickNotes,
+  loadCachedCalendar,
+  loadCachedGmail,
+  loadQuickNoteItems,
+  QuickNoteItem,
+  saveQuickNoteItems,
   WidgetKey,
   WidgetSide,
   widgetsState,
@@ -26,10 +29,35 @@ export default function DesktopWidgets({ gdkmonitor }: DesktopWidgetsProps) {
   const timeStr = createPoll("", 1000, 'date "+%H:%M"')
   const dateStr = createPoll("", 60000, 'date "+%A, %d. %B %Y"')
 
-  const [cal, setCal] = createState<CalendarResult>({ configured: false, events: [] })
-  const [gmail, setGmail] = createState<GmailResult>({ configured: false, unreadCount: 0, messages: [] })
+  // Sofort aus lokalem Cache laden (0 ms beim Start) und parallel live aktualisieren
+  const [cal, setCal] = createState<CalendarResult>(loadCachedCalendar())
+  const [gmail, setGmail] = createState<GmailResult>(loadCachedGmail())
   const [devices, setDevices] = createState<DeviceBattery[]>([])
-  const [notes, setNotes] = createState(loadQuickNotes())
+  const [noteItems, setNoteItems] = createState<QuickNoteItem[]>(loadQuickNoteItems())
+
+  const addNoteItem = (entry: Gtk.Entry) => {
+    const text = entry.text.trim()
+    if (!text) return
+    const next: QuickNoteItem[] = [
+      ...noteItems.get(),
+      { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text, done: false },
+    ]
+    setNoteItems(next)
+    saveQuickNoteItems(next)
+    entry.text = ""
+  }
+
+  const toggleNoteItem = (id: string) => {
+    const next = noteItems.get().map((n) => (n.id === id ? { ...n, done: !n.done } : n))
+    setNoteItems(next)
+    saveQuickNoteItems(next)
+  }
+
+  const deleteNoteItem = (id: string) => {
+    const next = noteItems.get().filter((n) => n.id !== id)
+    setNoteItems(next)
+    saveQuickNoteItems(next)
+  }
 
   const refreshCalendar = () => {
     if (!widgetsState.get().calendar) return
@@ -46,9 +74,19 @@ export default function DesktopWidgets({ gdkmonitor }: DesktopWidgetsProps) {
     fetchConnectedDevices().then((d) => setDevices(d))
   }
 
+  // Direkt beim Boot im Hintergrund vorladen (auch schon während hyprlock aktiv ist!)
   refreshCalendar()
   refreshGmail()
   refreshDevices()
+
+  // Falls WLAN nach dem Boot erst nach ein paar Sekunden steht: automatisch nachladen
+  for (const delay of [6, 15]) {
+    GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, delay, () => {
+      refreshCalendar()
+      refreshGmail()
+      return GLib.SOURCE_REMOVE
+    })
+  }
 
   GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 30, () => {
     refreshDevices()
@@ -254,7 +292,7 @@ export default function DesktopWidgets({ gdkmonitor }: DesktopWidgetsProps) {
         </box>
       </box>
 
-      {/* 5. Quick-Notes Scratchpad */}
+      {/* 5. Quick-Notes Liste (Enter -> neuer Punkt, Klick -> abhaken, ✕ -> löschen) */}
       <box
         orientation={Gtk.Orientation.VERTICAL}
         cssClasses={["desktop-widget-card"]}
@@ -262,15 +300,70 @@ export default function DesktopWidgets({ gdkmonitor }: DesktopWidgetsProps) {
         visible={isShownOn("notes", side)}
       >
         <label label="󱞁 Quick-Notizen" cssClasses={["card-title"]} halign={Gtk.Align.START} />
-        <entry
-          cssClasses={["search-box"]}
-          placeholderText="Schnelle Notiz tippen…"
-          text={notes}
-          onNotifyText={(self) => {
-            setNotes(self.text)
-            saveQuickNotes(self.text)
-          }}
+        {(() => {
+          let entryRef: Gtk.Entry | null = null
+          return (
+            <box spacing={6}>
+              <entry
+                cssClasses={["search-box"]}
+                hexpand
+                placeholderText="Notiz tippen + Enter…"
+                onActivate={(self) => addNoteItem(self)}
+                $={(self) => {
+                  entryRef = self
+                }}
+              />
+              <button
+                cssClasses={["copy-btn"]}
+                tooltipText="Notiz hinzufügen"
+                onClicked={() => {
+                  if (entryRef) addNoteItem(entryRef)
+                }}
+              >
+                <label label="+" />
+              </button>
+            </box>
+          )
+        })()}
+
+        <label
+          visible={noteItems((items) => items.length === 0)}
+          label="Noch keine Einträge — oben tippen & Enter drücken."
+          cssClasses={["card-subtitle"]}
+          halign={Gtk.Align.START}
+          wrap
         />
+
+        <box orientation={Gtk.Orientation.VERTICAL} spacing={4}>
+          <For each={noteItems}>
+            {(item) => (
+              <box cssClasses={["list-row"]} spacing={6} hexpand>
+                <button
+                  cssClasses={["copy-btn"]}
+                  hexpand
+                  halign={Gtk.Align.FILL}
+                  onClicked={() => toggleNoteItem(item.id)}
+                  tooltipText={item.done ? "Als offen markieren" : "Als erledigt markieren"}
+                >
+                  <label
+                    label={item.done ? `✓ ${item.text}` : `• ${item.text}`}
+                    cssClasses={item.done ? ["card-subtitle"] : []}
+                    halign={Gtk.Align.START}
+                    hexpand
+                    wrap
+                  />
+                </button>
+                <button
+                  cssClasses={["copy-btn"]}
+                  onClicked={() => deleteNoteItem(item.id)}
+                  tooltipText="Notiz löschen"
+                >
+                  <label label="✕" />
+                </button>
+              </box>
+            )}
+          </For>
+        </box>
       </box>
     </box>
   )

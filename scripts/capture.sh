@@ -13,25 +13,33 @@ case "${MODE}" in
   screenshot)
     REGION="$(slurp)" || exit 0
     FILE="${SHOT_DIR}/screenshot-$(date +%Y%m%d-%H%M%S).png"
+    grim -g "${REGION}" "${FILE}"
+    wl-copy --type image/png < "${FILE}"
+    command -v notify-send &>/dev/null && notify-send "Screenshot in Zwischenablage" "Gespeichert: $(basename "${FILE}")"
+    ;;
+
+  screenshot-edit)
+    REGION="$(slurp)" || exit 0
+    FILE="${SHOT_DIR}/screenshot-$(date +%Y%m%d-%H%M%S).png"
     if command -v satty &>/dev/null; then
       grim -g "${REGION}" - | satty \
         --filename - \
         --fullscreen \
         --output-filename "${FILE}" \
-        --copy-command "wl-copy" \
+        --copy-command "wl-copy --type image/png" \
         --early-exit
     else
       grim -g "${REGION}" "${FILE}"
-      wl-copy < "${FILE}"
-      command -v notify-send &>/dev/null && notify-send "Screenshot gespeichert" "${FILE} (in Zwischenablage kopiert)"
+      wl-copy --type image/png < "${FILE}"
+      command -v notify-send &>/dev/null && notify-send "Screenshot in Zwischenablage" "Gespeichert: $(basename "${FILE}")"
     fi
     ;;
 
   screenshot-full)
     FILE="${SHOT_DIR}/screenshot-$(date +%Y%m%d-%H%M%S).png"
     grim "${FILE}"
-    wl-copy < "${FILE}"
-    command -v notify-send &>/dev/null && notify-send "Vollbild-Screenshot" "${FILE}"
+    wl-copy --type image/png < "${FILE}"
+    command -v notify-send &>/dev/null && notify-send "Vollbild-Screenshot in Zwischenablage" "Gespeichert: $(basename "${FILE}")"
     ;;
 
   record)

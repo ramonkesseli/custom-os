@@ -10,3 +10,7 @@ background-blur-radius = 16
 window-decoration = false
 confirm-close-surface = false
 theme = matugen
+
+# Ctrl+V direkt zum Einfügen aus der Zwischenablage nutzen (statt ^V)
+keybind = ctrl+v=paste_from_clipboard
+
