@@ -150,11 +150,25 @@ hl.bind(mod .. " + V", hl.dsp.exec_cmd("ags request toggle-launcher-cliphist"))
 hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd("~/.local/bin/custom-os-capture screenshot"))
 hl.bind(mod .. " + SHIFT + R", hl.dsp.exec_cmd("~/.local/bin/custom-os-capture record"))
 
--- Desktop / Workspace wechseln mit Super + Pfeil links/rechts
-hl.bind(mod .. " + left", hl.dsp.focus({ workspace = "r-1" }))
-hl.bind(mod .. " + right", hl.dsp.focus({ workspace = "r+1" }))
-hl.bind(mod .. " + SHIFT + left", hl.dsp.window.move({ workspace = "r-1" }))
-hl.bind(mod .. " + SHIFT + right", hl.dsp.window.move({ workspace = "r+1" }))
+-- Desktop / Workspace wechseln mit Super + Pfeil links/rechts (begrenzt auf 1–4)
+local function stepWorkspace(delta, moveWindow)
+    local ws = hl.get_active_workspace()
+    local cur = (ws and ws.id) or 1
+    local target = math.max(1, math.min(4, cur + delta))
+    if target == cur then
+        return
+    end
+    if moveWindow then
+        hl.dispatch(hl.dsp.window.move({ workspace = target }))
+    else
+        hl.dispatch(hl.dsp.focus({ workspace = target }))
+    end
+end
+
+hl.bind(mod .. " + left", function() stepWorkspace(-1, false) end)
+hl.bind(mod .. " + right", function() stepWorkspace(1, false) end)
+hl.bind(mod .. " + SHIFT + left", function() stepWorkspace(-1, true) end)
+hl.bind(mod .. " + SHIFT + right", function() stepWorkspace(1, true) end)
 
 -- Fensterfokus mit Super + Alt + Pfeiltasten (und Super + hoch/runter)
 hl.bind(mod .. " + ALT + left", hl.dsp.focus({ direction = "left" }))
