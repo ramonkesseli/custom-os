@@ -154,9 +154,9 @@ Plymouth.SetQuitFunction(quit_callback);
 fun refresh_callback () {
   frame = frame + 1;
 
-  if (boot_prog >= 0.72 || quitting == 1) {
+  if (boot_prog >= 0.78 || quitting == 1) {
     if (zoom_t < 1.0) {
-      zoom_t = zoom_t + 0.045;
+      zoom_t = zoom_t + 0.05;
       if (zoom_t > 1.0) zoom_t = 1.0;
     }
 
@@ -184,7 +184,7 @@ fun refresh_callback () {
     if (offset > 156) offset = 312 - offset;
     bar_fg.sprite.SetX(bar_x + offset);
 
-    idle_size = 124 + Math.Sin(frame * 0.09) * 14;
+    idle_size = 116 + Math.Sin(frame * 0.11) * 20;
     scaled = logo.base.Scale(idle_size, idle_size);
     logo.sprite.SetImage(scaled);
     logo.sprite.SetX(cx - scaled.GetWidth() / 2);

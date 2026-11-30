@@ -532,126 +532,115 @@ echo "Disk: $(df -h / | awk 'NR==2{print $3 " / " $2 " (" $5 ")"}')"`,
               </box>
 
               {/* TAB 5: Updates & Snapshots */}
-              <box orientation={Gtk.Orientation.VERTICAL} spacing={10} visible={tab((t) => t === "updates")}>
-                <label label="System-Updates & Snapshots" cssClasses={["card-title"]} halign={Gtk.Align.START} />
+              <box orientation={Gtk.Orientation.VERTICAL} spacing={14} visible={tab((t) => t === "updates")}>
+                {/* Sektion 1: System-Update */}
+                <box orientation={Gtk.Orientation.VERTICAL} spacing={8}>
+                  <box hexpand>
+                    <label label="System-Update" cssClasses={["card-title"]} hexpand halign={Gtk.Align.START} />
+                    <label
+                      label={updateInfo((u) => (u.behind > 0 ? `● ${u.behind} neu` : `✓ ${u.current}`))}
+                      cssClasses={["card-subtitle"]}
+                      valign={Gtk.Align.CENTER}
+                    />
+                  </box>
 
-                {/* Aktuelle Version & Update-Status */}
-                <box orientation={Gtk.Orientation.VERTICAL} spacing={4} cssClasses={["list-row"]}>
-                  <label
-                    label={updateInfo((u) =>
-                      u.behind > 0
-                        ? `● ${u.behind} neue(s) Update(s) verfügbar`
-                        : `✓ Aktuell (${u.current}${u.currentDate ? ` · ${u.currentDate}` : ""})`,
-                    )}
-                    halign={Gtk.Align.START}
-                  />
-                  <label
-                    label={updateInfo((u) => u.currentSubject)}
-                    cssClasses={["card-subtitle"]}
-                    halign={Gtk.Align.START}
-                    wrap
-                  />
-                </box>
+                  <box spacing={8} homogeneous>
+                    <button cssClasses={["pill"]} onClicked={() => checkUpdates(true)}>
+                      <label label="↻ Prüfen" />
+                    </button>
+                    <button
+                      cssClasses={updateInfo((u) => (u.behind > 0 ? ["pill", "active"] : ["pill"]))}
+                      onClicked={runSystemUpdate}
+                    >
+                      <label label={updateBusy((b) => (b ? "Läuft…" : "⬇ Update starten"))} />
+                    </button>
+                  </box>
 
-                {/* Liste der verfügbaren Updates (falls vorhanden) */}
-                <box
-                  orientation={Gtk.Orientation.VERTICAL}
-                  spacing={4}
-                  visible={updateInfo((u) => u.updates.length > 0)}
-                >
-                  <For each={updateInfo((u) => u.updates)}>
-                    {(upd) => (
-                      <box cssClasses={["list-row"]} spacing={6}>
-                        <label label={`• ${upd.hash}`} cssClasses={["card-subtitle"]} />
-                        <label label={upd.subject} halign={Gtk.Align.START} hexpand wrap />
-                      </box>
-                    )}
-                  </For>
-                </box>
-
-                {/* Update-Aktionen */}
-                <box spacing={8} homogeneous>
-                  <button cssClasses={["pill"]} onClicked={() => checkUpdates(true)}>
-                    <label label="󰑐 Nach Updates suchen" />
-                  </button>
-                  <button
-                    cssClasses={updateInfo((u) => (u.behind > 0 ? ["pill", "active"] : ["pill"]))}
-                    onClicked={runSystemUpdate}
+                  {/* Neue Commits nur anzeigen, wenn wirklich Updates da sind */}
+                  <box
+                    orientation={Gtk.Orientation.VERTICAL}
+                    spacing={4}
+                    visible={updateInfo((u) => u.updates.length > 0)}
                   >
-                    <label label={updateBusy((b) => (b ? "Läuft…" : "󰚰 Jetzt aktualisieren"))} />
-                  </button>
-                </box>
-
-                <label
-                  label="Vor jedem Update wird automatisch ein Snapshot gespeichert, damit du bei Problemen mit 1 Klick zurückspringen kannst."
-                  cssClasses={["card-subtitle"]}
-                  halign={Gtk.Align.START}
-                  wrap
-                />
-
-                <button
-                  cssClasses={["list-row"]}
-                  onClicked={() => {
-                    setVisible(false)
-                    execAsync([
-                      "bash",
-                      "-c",
-                      `nohup ghostty -e bash -c 'cd "$HOME/custom-os" && ./scripts/setup-boot-and-login.sh; echo ""; read -p "Enter zum Schliessen..."' >/dev/null 2>&1 &`,
-                    ]).catch(() => {})
-                  }}
-                >
-                  <label label="󰑓 Bootscreen & Login neu bauen (bei Boot-Updates)" halign={Gtk.Align.START} />
-                </button>
-
-                {/* Snapshots-Header + Manueller Snapshot */}
-                <box hexpand spacing={8} marginTop={6}>
-                  <label label="󰁯 Gespeicherte Snapshots" cssClasses={["card-title"]} hexpand halign={Gtk.Align.START} />
-                  <button cssClasses={["copy-btn"]} onClicked={createManualSnapshot} tooltipText="Jetzt einen Sicherungspunkt erstellen">
-                    <label label="+ Snapshot" />
-                  </button>
-                </box>
-
-                <label
-                  visible={snapshots((s) => s.length === 0)}
-                  label="Noch keine Snapshots vorhanden — werden automatisch vor jedem Update angelegt."
-                  cssClasses={["card-subtitle"]}
-                  halign={Gtk.Align.START}
-                  wrap
-                />
-
-                <Gtk.ScrolledWindow
-                  hscrollbarPolicy={Gtk.PolicyType.NEVER}
-                  vscrollbarPolicy={Gtk.PolicyType.AUTOMATIC}
-                  maxContentHeight={170}
-                  propagateNaturalHeight
-                  visible={snapshots((s) => s.length > 0)}
-                >
-                  <box orientation={Gtk.Orientation.VERTICAL} spacing={6}>
-                    <For each={snapshots}>
-                      {(snap) => (
-                        <box cssClasses={["list-row"]} spacing={8} hexpand>
-                          <box orientation={Gtk.Orientation.VERTICAL} hexpand halign={Gtk.Align.START}>
-                            <label label={`${snap.reason} · ${snap.created}`} halign={Gtk.Align.START} />
-                            <label
-                              label={`${snap.commit} — ${snap.subject}`}
-                              cssClasses={["card-subtitle"]}
-                              halign={Gtk.Align.START}
-                              wrap
-                            />
-                          </box>
-                          <button
-                            cssClasses={["copy-btn"]}
-                            valign={Gtk.Align.CENTER}
-                            tooltipText="Auf diesen Stand zurückspringen"
-                            onClicked={() => rollbackSnapshot(snap)}
-                          >
-                            <label label="↺ Zurück" />
-                          </button>
+                    <For each={updateInfo((u) => u.updates.slice(0, 3))}>
+                      {(upd) => (
+                        <box cssClasses={["list-row"]} spacing={6}>
+                          <label label={`• ${upd.subject}`} halign={Gtk.Align.START} hexpand wrap />
                         </box>
                       )}
                     </For>
                   </box>
-                </Gtk.ScrolledWindow>
+
+                  {/* Bootscreen-Button nur kompakt als kleine Aktion */}
+                  <button
+                    cssClasses={["copy-btn"]}
+                    halign={Gtk.Align.START}
+                    tooltipText="Bootscreen & Login-Image neu bauen (benötigt Passwort)"
+                    onClicked={() => {
+                      setVisible(false)
+                      execAsync([
+                        "bash",
+                        "-c",
+                        `nohup ghostty -e bash -c 'cd "$HOME/custom-os" && ./scripts/setup-boot-and-login.sh; echo ""; read -p "Enter zum Schliessen..."' >/dev/null 2>&1 &`,
+                      ]).catch(() => {})
+                    }}
+                  >
+                    <label label="󰑓 Bootscreen neu bauen" />
+                  </button>
+                </box>
+
+                {/* Sektion 2: Snapshots (Wiederherstellung) */}
+                <box orientation={Gtk.Orientation.VERTICAL} spacing={8}>
+                  <box hexpand>
+                    <label label="Snapshots" cssClasses={["card-title"]} hexpand halign={Gtk.Align.START} />
+                    <button
+                      cssClasses={["copy-btn"]}
+                      onClicked={createManualSnapshot}
+                      tooltipText="Jetzt einen Sicherungspunkt erstellen"
+                    >
+                      <label label="+ Neu" />
+                    </button>
+                  </box>
+
+                  <label
+                    visible={snapshots((s) => s.length === 0)}
+                    label="Noch keine Snapshots — werden vor jedem Update automatisch erstellt."
+                    cssClasses={["card-subtitle"]}
+                    halign={Gtk.Align.START}
+                    wrap
+                  />
+
+                  <Gtk.ScrolledWindow
+                    hscrollbarPolicy={Gtk.PolicyType.NEVER}
+                    vscrollbarPolicy={Gtk.PolicyType.AUTOMATIC}
+                    maxContentHeight={190}
+                    propagateNaturalHeight
+                    visible={snapshots((s) => s.length > 0)}
+                  >
+                    <box orientation={Gtk.Orientation.VERTICAL} spacing={6}>
+                      <For each={snapshots}>
+                        {(snap) => (
+                          <box cssClasses={["list-row"]} spacing={8} hexpand>
+                            <label
+                              label={`${snap.created}  ·  ${snap.reason}`}
+                              hexpand
+                              halign={Gtk.Align.START}
+                              tooltipText={`${snap.commit}: ${snap.subject}`}
+                            />
+                            <button
+                              cssClasses={["copy-btn"]}
+                              valign={Gtk.Align.CENTER}
+                              tooltipText={`Zurückspringen auf ${snap.commit}`}
+                              onClicked={() => rollbackSnapshot(snap)}
+                            >
+                              <label label="↺ Zurück" />
+                            </button>
+                          </box>
+                        )}
+                      </For>
+                    </box>
+                  </Gtk.ScrolledWindow>
+                </box>
               </box>
 
               {/* TAB 6: System & Info */}
