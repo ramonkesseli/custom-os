@@ -14,7 +14,7 @@ set -euo pipefail
 
 REPO_DIR="${CUSTOM_OS_REPO:-${HOME}/custom-os}"
 SNAP_ROOT="${HOME}/.local/share/custom-os/snapshots"
-MAX_SNAPSHOTS=15
+MAX_SNAPSHOTS=5
 
 mkdir -p "${SNAP_ROOT}"
 
