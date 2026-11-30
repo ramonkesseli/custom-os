@@ -122,7 +122,6 @@ fun refresh_callback () {
 }
 Plymouth.SetRefreshFunction(refresh_callback);
 
-# LUKS Passwort-Prompt (falls Festplattenverschlüsselung aktiv ist)
 prompt_sprite = Sprite();
 bullet_sprite = Sprite();
 fun display_password_callback (prompt, bullets) {
@@ -147,38 +146,99 @@ fun display_normal_callback () {
 Plymouth.SetDisplayNormalFunction(display_normal_callback);
 EOF
 
-# 3. mkinitcpio Hook ergänzen & Plymouth-Theme aktivieren
-echo "[3/5] Konfiguriere mkinitcpio (plymouth Hook)..."
-if ! grep -Eq '^HOOKS=.*plymouth' /etc/mkinitcpio.conf; then
+# 3. Stille Kernel-Parameter (quiet splash) VOR mkinitcpio setzen (wichtig für UKI!)
+echo "[3/5] Aktiviere stilles Booten (quiet splash)..."
+KERNEL_PARAMS="quiet splash loglevel=3 rd.udev.log_priority=3 udev.log_level=3 vt.global_cursor_default=0"
+sudo bash -c "
+  UPDATED=0
+  if [[ -f /etc/kernel/cmdline ]]; then
+    if ! grep -q 'splash' /etc/kernel/cmdline; then
+      CURRENT=\$(tr '\n' ' ' < /etc/kernel/cmdline | sed 's/[[:space:]]*$//')
+      echo \"\${CURRENT} ${KERNEL_PARAMS}\" > /etc/kernel/cmdline
+      echo '  [OK] UKI cmdline aktualisiert: /etc/kernel/cmdline'
+    else
+      echo '  [OK] /etc/kernel/cmdline enthält bereits splash'
+    fi
+    UPDATED=1
+  fi
+
+  if [[ -d /boot/loader/entries ]]; then
+    for entry in /boot/loader/entries/*.conf; do
+      [[ -f \"\${entry}\" ]] || continue
+      if ! grep -q 'splash' \"\${entry}\"; then
+        sed -i \"/^options / s/\$/ ${KERNEL_PARAMS}/\" \"\${entry}\"
+        echo \"  [OK] systemd-boot Eintrag aktualisiert: \${entry}\"
+      fi
+      UPDATED=1
+    done
+  fi
+
+  if [[ -f /etc/default/grub ]]; then
+    if ! grep -q 'splash' /etc/default/grub; then
+      sed -i \"s/^GRUB_CMDLINE_LINUX_DEFAULT=\\\"/GRUB_CMDLINE_LINUX_DEFAULT=\\\"${KERNEL_PARAMS} /\" /etc/default/grub
+      grub-mkconfig -o /boot/grub/grub.cfg
+      echo '  [OK] GRUB aktualisiert'
+    fi
+    UPDATED=1
+  fi
+
+  if [[ \"\${UPDATED}\" -eq 0 ]]; then
+    echo '  [WARNUNG] Keine Bootloader-Konfiguration gefunden (/etc/kernel/cmdline, systemd-boot oder GRUB).'
+  fi
+"
+
+# 4. mkinitcpio (frühes KMS + plymouth NACH kms) & Plymouth-Theme (ShowDelay=0) bauen
+echo "[4/5] Konfiguriere mkinitcpio (i915 + plymouth nach kms) & baue Initramfs/UKI..."
+if [[ ! -f /etc/mkinitcpio.conf.bak-custom-os ]]; then
   sudo cp /etc/mkinitcpio.conf /etc/mkinitcpio.conf.bak-custom-os
-  if grep -Eq '^HOOKS=.*systemd' /etc/mkinitcpio.conf; then
-    sudo sed -i 's/\(HOOKS=.*systemd\)/\1 plymouth/' /etc/mkinitcpio.conf
-  else
-    sudo sed -i 's/\(HOOKS=.*udev\)/\1 plymouth/' /etc/mkinitcpio.conf
+fi
+
+# Frühes Intel KMS (i915) aktivieren, falls Intel-GPU vorhanden
+if lspci 2>/dev/null | grep -qiE 'VGA.*Intel|Display.*Intel'; then
+  if ! grep -Eq '^MODULES=.*i915' /etc/mkinitcpio.conf; then
+    sudo sed -i 's/^MODULES=(/MODULES=(i915 /; s/^MODULES=(i915 )/MODULES=(i915)/' /etc/mkinitcpio.conf
+    echo "  [OK] Intel KMS Modul (i915) in /etc/mkinitcpio.conf eingetragen"
   fi
 fi
 
-sudo plymouth-set-default-theme -R custom-os
+# plymouth sauber NACH kms platzieren (bzw. nach systemd/udev falls kein kms vorhanden)
+sudo python3 - <<'PY'
+import re
 
-# 4. Stille Kernel-Parameter (quiet splash) für systemd-boot oder GRUB aktivieren
-echo "[4/5] Aktiviere stilles Booten (quiet splash)..."
-sudo bash -c '
-  if [[ -d /boot/loader/entries ]]; then
-    for entry in /boot/loader/entries/*.conf; do
-      [[ -f "${entry}" ]] || continue
-      if ! grep -q "splash" "${entry}"; then
-        sed -i "/^options / s/$/ quiet splash loglevel=3 rd.udev.log_priority=3 vt.global_cursor_default=0/" "${entry}"
-        echo "  [OK] Aktualisiert: ${entry}"
-      fi
-    done
-  elif [[ -f /etc/default/grub ]]; then
-    if ! grep -q "splash" /etc/default/grub; then
-      sed -i "s/^GRUB_CMDLINE_LINUX_DEFAULT=\"/GRUB_CMDLINE_LINUX_DEFAULT=\"quiet splash loglevel=3 /" /etc/default/grub
-      grub-mkconfig -o /boot/grub/grub.cfg
-      echo "  [OK] GRUB aktualisiert"
-    fi
-  fi
-'
+path = "/etc/mkinitcpio.conf"
+with open(path, "r") as f:
+    content = f.read()
+
+def fix_hooks(match):
+    hooks = [h for h in match.group(1).split() if h != "plymouth"]
+    if "kms" in hooks:
+        idx = hooks.index("kms") + 1
+    elif "systemd" in hooks:
+        idx = hooks.index("systemd") + 1
+    elif "udev" in hooks:
+        idx = hooks.index("udev") + 1
+    else:
+        idx = len(hooks)
+    hooks.insert(idx, "plymouth")
+    return f"HOOKS=({' '.join(hooks)})"
+
+new_content = re.sub(r"^HOOKS=\(([^)]*)\)", fix_hooks, content, flags=re.MULTILINE)
+with open(path, "w") as f:
+    f.write(new_content)
+PY
+echo "  [OK] HOOKS aktualisiert: $(grep '^HOOKS=' /etc/mkinitcpio.conf)"
+
+# Plymouth sofort ohne 5s-Verzögerung anzeigen
+sudo mkdir -p /etc/plymouth
+sudo tee /etc/plymouth/plymouthd.conf >/dev/null <<'EOF'
+[Daemon]
+Theme=custom-os
+ShowDelay=0
+DeviceTimeout=8
+EOF
+
+# Initramfs & UKI mit neuen HOOKS + /etc/kernel/cmdline neu bauen
+sudo plymouth-set-default-theme -R custom-os
 
 # 5. greetd auf nahtlosen Start direkt in Hyprland + hyprlock umstellen
 echo "[5/5] Konfiguriere nahtlosen Material-3 Login (greetd -> Hyprland + hyprlock)..."
