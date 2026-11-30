@@ -59,7 +59,7 @@ export default function Bar({ gdkmonitor, focusMode, onToggleFocus, onOpenLaunch
           >
             <image
               file={`${GLib.get_home_dir()}/.config/ags/assets/sparkle.svg`}
-              pixelSize={18}
+              pixelSize={22}
               halign={Gtk.Align.CENTER}
               valign={Gtk.Align.CENTER}
             />

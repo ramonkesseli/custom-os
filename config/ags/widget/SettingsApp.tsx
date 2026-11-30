@@ -782,7 +782,7 @@ print(json.dumps({
                   >
                     <image
                       file={`${GLib.get_home_dir()}/.config/ags/assets/sparkle.svg`}
-                      pixelSize={20}
+                      pixelSize={24}
                       hexpand
                       vexpand
                       halign={Gtk.Align.CENTER}
