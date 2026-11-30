@@ -51,7 +51,13 @@ window.Bar {
     background-color: $primary;
     color: $on-primary;
     font-weight: 700;
-    font-size: 15px;
+    font-size: 16px;
+
+    label {
+      color: $on-primary;
+      font-size: 16px;
+      padding: 1px 0 0 1px;
+    }
   }
 }
 

@@ -56,7 +56,7 @@ export default function Bar({ gdkmonitor, focusMode, onToggleFocus, onOpenLaunch
               self.add_controller(click)
             }}
           >
-            <label label="✦" />
+            <label label="✦" halign={Gtk.Align.CENTER} valign={Gtk.Align.CENTER} xalign={0.5} yalign={0.5} />
           </button>
           {[1, 2, 3, 4].map((id) => (
             <button

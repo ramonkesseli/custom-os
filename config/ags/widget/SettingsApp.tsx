@@ -771,7 +771,9 @@ print(json.dumps({
               <box orientation={Gtk.Orientation.VERTICAL} spacing={12} visible={tab((t) => t === "system")}>
                 {/* Hero-Header */}
                 <box cssClasses={["list-row"]} spacing={10} hexpand>
-                  <label label="✦" cssClasses={["pill", "accent"]} valign={Gtk.Align.CENTER} />
+                  <box cssClasses={["pill", "accent"]} halign={Gtk.Align.CENTER} valign={Gtk.Align.CENTER}>
+                    <label label="✦" hexpand vexpand halign={Gtk.Align.CENTER} valign={Gtk.Align.CENTER} xalign={0.5} yalign={0.5} />
+                  </box>
                   <box orientation={Gtk.Orientation.VERTICAL} hexpand halign={Gtk.Align.START} spacing={2}>
                     <label label={sysInfo((s) => s.os)} cssClasses={["card-title"]} halign={Gtk.Align.START} />
                     <label
