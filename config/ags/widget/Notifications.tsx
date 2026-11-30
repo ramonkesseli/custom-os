@@ -3,10 +3,12 @@ import app from "ags/gtk4/app"
 import { Astal, Gtk } from "ags/gtk4"
 import { createState, For } from "ags"
 import Notifd from "gi://AstalNotifd"
+import { openNotificationApp } from "../lib/notifAction"
 
 interface ToastItem {
   id: number
   appName: string
+  desktopEntry: string
   summary: string
   body: string
 }
@@ -26,6 +28,7 @@ export default function NotificationPopups() {
       const item: ToastItem = {
         id,
         appName: n.appName || "System",
+        desktopEntry: (n as any).desktopEntry || "",
         summary: n.summary || "Benachrichtigung",
         body: (n.body || "").slice(0, 220),
       }
@@ -68,14 +71,26 @@ export default function NotificationPopups() {
                   <label label="✕" />
                 </button>
               </box>
-              <label label={toast.summary} cssClasses={["card-title"]} halign={Gtk.Align.START} wrap />
-              <label
-                visible={toast.body.length > 0}
-                label={toast.body}
-                cssClasses={["card-subtitle"]}
-                halign={Gtk.Align.START}
-                wrap
-              />
+              <button
+                cssClasses={["copy-btn"]}
+                halign={Gtk.Align.FILL}
+                tooltipText="Klicken zum Öffnen der App"
+                onClicked={() => {
+                  openNotificationApp(toast.id, toast.appName, toast.desktopEntry)
+                  dismiss(toast.id)
+                }}
+              >
+                <box orientation={Gtk.Orientation.VERTICAL} spacing={3} hexpand halign={Gtk.Align.START}>
+                  <label label={toast.summary} cssClasses={["card-title"]} halign={Gtk.Align.START} wrap />
+                  <label
+                    visible={toast.body.length > 0}
+                    label={toast.body}
+                    cssClasses={["card-subtitle"]}
+                    halign={Gtk.Align.START}
+                    wrap
+                  />
+                </box>
+              </button>
             </box>
           )}
         </For>

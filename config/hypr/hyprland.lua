@@ -132,6 +132,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("wl-paste --type image --watch cliphist store")
     hl.exec_cmd("ags run ~/.config/ags/app.ts")
     hl.exec_cmd("bash -c 'sleep 1 && ~/.local/bin/custom-os-wallpaper --random'")
+    hl.exec_cmd("bash -c 'sleep 4; if [ -x /opt/teams-for-linux/teams-for-linux ]; then /opt/teams-for-linux/teams-for-linux --minimized --enable-features=UseOzonePlatform --ozone-platform=wayland; elif command -v teams-for-linux >/dev/null; then teams-for-linux --minimized --enable-features=UseOzonePlatform --ozone-platform=wayland; fi'")
 end)
 
 -- --- Keybindings ---

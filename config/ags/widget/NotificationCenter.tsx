@@ -3,10 +3,12 @@ import { Gtk } from "ags/gtk4"
 import { createState, For } from "ags"
 import { execAsync } from "ags/process"
 import Notifd from "gi://AstalNotifd"
+import { openNotificationApp } from "../lib/notifAction"
 
 interface HistoryItem {
   id: number
   appName: string
+  desktopEntry: string
   summary: string
   body: string
   time: string
@@ -50,6 +52,7 @@ export default function NotificationCenter() {
       const item: HistoryItem = {
         id,
         appName: n.appName || "System",
+        desktopEntry: (n as any).desktopEntry || "",
         summary: n.summary || "Benachrichtigung",
         body: (n.body || "").slice(0, 160),
         time,
@@ -196,14 +199,27 @@ export default function NotificationCenter() {
                         <label label="✕" />
                       </button>
                     </box>
-                    <label label={item.summary} halign={Gtk.Align.START} wrap />
-                    <label
-                      visible={item.body.length > 0}
-                      label={item.body}
-                      cssClasses={["card-subtitle"]}
-                      halign={Gtk.Align.START}
-                      wrap
-                    />
+                    <button
+                      cssClasses={["copy-btn"]}
+                      halign={Gtk.Align.FILL}
+                      tooltipText="Klicken zum Öffnen der App"
+                      onClicked={() => {
+                        popoverRef?.popdown()
+                        openNotificationApp(item.id, item.appName, item.desktopEntry)
+                        removeItem(item.id)
+                      }}
+                    >
+                      <box orientation={Gtk.Orientation.VERTICAL} spacing={2} hexpand halign={Gtk.Align.START}>
+                        <label label={item.summary} halign={Gtk.Align.START} wrap />
+                        <label
+                          visible={item.body.length > 0}
+                          label={item.body}
+                          cssClasses={["card-subtitle"]}
+                          halign={Gtk.Align.START}
+                          wrap
+                        />
+                      </box>
+                    </button>
                   </box>
                 )}
               </For>
