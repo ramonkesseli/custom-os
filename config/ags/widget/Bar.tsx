@@ -9,6 +9,7 @@ import ProxmoxMenu from "./ProxmoxMenu"
 import PhoneMenu from "./PhoneMenu"
 import MediaPlayer from "./MediaPlayer"
 import ControlCenter from "./ControlCenter"
+import NotificationCenter from "./NotificationCenter"
 
 const WORKSPACE_LABELS: Record<number, string> = {
   1: "Coding",
@@ -81,16 +82,19 @@ export default function Bar({ gdkmonitor, focusMode, onToggleFocus, onOpenLaunch
           ))}
         </box>
 
-        {/* Mitte: Uhrzeit & Kalender-Popover */}
-        <menubutton $type="center" cssClasses={["pill"]}>
-          <label label={clock} />
-          <popover>
-            <box orientation={Gtk.Orientation.VERTICAL} spacing={8}>
-              <label label="Kalender" cssClasses={["card-title"]} halign={Gtk.Align.START} />
-              <Gtk.Calendar />
-            </box>
-          </popover>
-        </menubutton>
+        {/* Mitte: Benachrichtigungs-Center + Uhrzeit & Kalender-Popover */}
+        <box $type="center" spacing={6}>
+          <NotificationCenter />
+          <menubutton cssClasses={["pill"]}>
+            <label label={clock} />
+            <popover>
+              <box orientation={Gtk.Orientation.VERTICAL} spacing={8}>
+                <label label="Kalender" cssClasses={["card-title"]} halign={Gtk.Align.START} />
+                <Gtk.Calendar />
+              </box>
+            </popover>
+          </menubutton>
+        </box>
 
         {/* Rechts: Antigravity-Projekte, Proxmox-Control, System-Controls */}
         <box $type="end" spacing={6} halign={Gtk.Align.END}>

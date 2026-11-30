@@ -336,6 +336,9 @@ if [[ -n "${WALL_FIRST}" && ! -e "${HOME}/.config/hypr/current-wallpaper.png" ]]
   ln -sf "${WALL_FIRST}" "${HOME}/.config/hypr/current-wallpaper.png"
 fi
 
+# Boot-Update-Hinweis in den Einstellungen zurücksetzen
+rm -f "${HOME}/.cache/custom-os/boot-pending"
+
 echo ""
 echo "============================================================"
 echo " Fertig! Beim nächsten Neustart siehst du:"

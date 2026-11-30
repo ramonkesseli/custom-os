@@ -151,6 +151,8 @@ PY
     BOOT_CHANGED="false"
     if git diff --name-only "${OLD_HEAD}..origin/main" | grep -q "setup-boot-and-login.sh"; then
       BOOT_CHANGED="true"
+      mkdir -p "${HOME}/.cache/custom-os"
+      touch "${HOME}/.cache/custom-os/boot-pending"
     fi
 
     git checkout -- .

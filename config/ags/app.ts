@@ -58,6 +58,10 @@ app.start({
         settingsApp?.toggle()
         res("ok")
         break
+      case "toggle-settings-updates":
+        settingsApp?.toggle("updates")
+        res("ok")
+        break
       case "osd-volume":
         osd?.showVolume()
         res("ok")

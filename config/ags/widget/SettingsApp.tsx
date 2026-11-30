@@ -83,8 +83,14 @@ export default function createSettingsApp(): SettingsController {
     bootChanged: false,
   })
   const [snapshots, setSnapshots] = createState<SnapshotItem[]>([])
+  const [bootPending, setBootPending] = createState(false)
 
   const updateBin = `${GLib.get_home_dir()}/custom-os/scripts/update-manager.sh`
+  const bootPendingFile = `${GLib.get_home_dir()}/.cache/custom-os/boot-pending`
+
+  const syncBootPending = () => {
+    setBootPending(GLib.file_test(bootPendingFile, GLib.FileTest.EXISTS))
+  }
 
   const loadSnapshots = () => {
     execAsync(["bash", updateBin, "list"])
@@ -138,10 +144,12 @@ export default function createSettingsApp(): SettingsController {
         const res = JSON.parse(out)
         loadSnapshots()
         checkUpdates(false)
+        syncBootPending()
         if (res.ok) {
+          if (res.bootChanged) setBootPending(true)
           setStatusMsg(
             res.bootChanged
-              ? `✓ Update (${res.newCommit}) installiert & Snapshot gesichert! Hinweis: Bootscreen wurde geändert (über Button unten anwendbar).`
+              ? `✓ Update (${res.newCommit}) installiert! Bitte Bootscreen einmal neu bauen.`
               : `✓ Update (${res.newCommit}) installiert & Snapshot gesichert! Oberfläche startet neu…`,
           )
         } else {
@@ -225,6 +233,7 @@ echo "Disk: $(df -h / | awk 'NR==2{print $3 " / " $2 " (" $5 ")"}')"`,
     loadSystemInfo()
     loadSnapshots()
     checkUpdates(false)
+    syncBootPending()
     setVisible(true)
   }
 
@@ -571,12 +580,14 @@ echo "Disk: $(df -h / | awk 'NR==2{print $3 " / " $2 " (" $5 ")"}')"`,
                     </For>
                   </box>
 
-                  {/* Bootscreen-Button nur kompakt als kleine Aktion */}
+                  {/* Bootscreen-Button nur anzeigen, wenn ein Boot-Update ansteht */}
                   <button
-                    cssClasses={["copy-btn"]}
+                    visible={bootPending}
+                    cssClasses={["pill", "active"]}
                     halign={Gtk.Align.START}
                     tooltipText="Bootscreen & Login-Image neu bauen (benötigt Passwort)"
                     onClicked={() => {
+                      setBootPending(false)
                       setVisible(false)
                       execAsync([
                         "bash",
