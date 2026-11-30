@@ -140,6 +140,8 @@ echo "Disk: $(df -h / | awk 'NR==2{print $3 " / " $2 " (" $5 ")"}')"`,
     }
   }
 
+  let settingsCardRef: Gtk.Box | null = null
+
   const win = (
     <window
       name="custom-os-settings"
@@ -159,10 +161,32 @@ echo "Disk: $(df -h / | awk 'NR==2{print $3 " / " $2 " (" $5 ")"}')"`,
           return false
         })
         self.add_controller(ctrl)
+
+        const click = new Gtk.GestureClick()
+        click.connect("pressed", (_g, _n, x, y) => {
+          if (!settingsCardRef) return
+          const [ok, rect] = settingsCardRef.compute_bounds(self)
+          if (ok) {
+            const inside =
+              x >= rect.get_x() &&
+              x <= rect.get_x() + rect.get_width() &&
+              y >= rect.get_y() &&
+              y <= rect.get_y() + rect.get_height()
+            if (!inside) setVisible(false)
+          }
+        })
+        self.add_controller(click)
       }}
     >
       <box valign={Gtk.Align.CENTER} halign={Gtk.Align.CENTER}>
-        <box orientation={Gtk.Orientation.VERTICAL} cssClasses={["settings-window"]} spacing={12}>
+        <box
+          orientation={Gtk.Orientation.VERTICAL}
+          cssClasses={["settings-window"]}
+          spacing={12}
+          $={(self) => {
+            settingsCardRef = self
+          }}
+        >
           {/* Header */}
           <box hexpand spacing={10}>
             <label label="⚙ Custom OS Einstellungen" cssClasses={["settings-title"]} hexpand halign={Gtk.Align.START} />

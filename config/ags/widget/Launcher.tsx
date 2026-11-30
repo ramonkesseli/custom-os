@@ -40,6 +40,7 @@ export default function createLauncher(): LauncherController {
   const [followUpText, setFollowUpText] = createState("")
   let activeStream: StreamHandle | null = null
   let searchEntryRef: Gtk.Entry | null = null
+  let cardRef: Gtk.Box | null = null
   let resultsScrollRef: Gtk.ScrolledWindow | null = null
   let resultsBoxRef: Gtk.Box | null = null
 
@@ -311,10 +312,32 @@ export default function createLauncher(): LauncherController {
           return false
         })
         self.add_controller(ctrl)
+
+        const click = new Gtk.GestureClick()
+        click.connect("pressed", (_g, _n, x, y) => {
+          if (!cardRef) return
+          const [ok, rect] = cardRef.compute_bounds(self)
+          if (ok) {
+            const inside =
+              x >= rect.get_x() &&
+              x <= rect.get_x() + rect.get_width() &&
+              y >= rect.get_y() &&
+              y <= rect.get_y() + rect.get_height()
+            if (!inside) closeLauncher()
+          }
+        })
+        self.add_controller(click)
       }}
     >
       <box valign={Gtk.Align.START} halign={Gtk.Align.CENTER} marginTop={110}>
-        <box orientation={Gtk.Orientation.VERTICAL} cssClasses={["launcher-card"]} spacing={10}>
+        <box
+          orientation={Gtk.Orientation.VERTICAL}
+          cssClasses={["launcher-card"]}
+          spacing={10}
+          $={(self) => {
+            cardRef = self
+          }}
+        >
           {/* Eingabeleiste */}
           <box cssClasses={["search-box"]} spacing={10}>
             <label label="✦" />
