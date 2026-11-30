@@ -160,16 +160,25 @@ fi
 
 sudo plymouth-set-default-theme -R custom-os
 
-# 4. Stille Kernel-Parameter (quiet splash) für systemd-boot aktivieren
+# 4. Stille Kernel-Parameter (quiet splash) für systemd-boot oder GRUB aktivieren
 echo "[4/5] Aktiviere stilles Booten (quiet splash)..."
-if [[ -d /boot/loader/entries ]]; then
-  for entry in /boot/loader/entries/*.conf; do
-    [[ -f "${entry}" ]] || continue
-    if ! grep -q 'splash' "${entry}"; then
-      sudo sed -i '/^options / s/$/ quiet splash loglevel=3 rd.udev.log_priority=3 vt.global_cursor_default=0/' "${entry}"
+sudo bash -c '
+  if [[ -d /boot/loader/entries ]]; then
+    for entry in /boot/loader/entries/*.conf; do
+      [[ -f "${entry}" ]] || continue
+      if ! grep -q "splash" "${entry}"; then
+        sed -i "/^options / s/$/ quiet splash loglevel=3 rd.udev.log_priority=3 vt.global_cursor_default=0/" "${entry}"
+        echo "  [OK] Aktualisiert: ${entry}"
+      fi
+    done
+  elif [[ -f /etc/default/grub ]]; then
+    if ! grep -q "splash" /etc/default/grub; then
+      sed -i "s/^GRUB_CMDLINE_LINUX_DEFAULT=\"/GRUB_CMDLINE_LINUX_DEFAULT=\"quiet splash loglevel=3 /" /etc/default/grub
+      grub-mkconfig -o /boot/grub/grub.cfg
+      echo "  [OK] GRUB aktualisiert"
     fi
-  done
-fi
+  fi
+'
 
 # 5. greetd auf nahtlosen Start direkt in Hyprland + hyprlock umstellen
 echo "[5/5] Konfiguriere nahtlosen Material-3 Login (greetd -> Hyprland + hyprlock)..."
