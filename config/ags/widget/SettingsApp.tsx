@@ -770,8 +770,16 @@ print(json.dumps({
               {/* TAB 6: System & Info */}
               <box orientation={Gtk.Orientation.VERTICAL} spacing={12} visible={tab((t) => t === "system")}>
                 {/* Hero-Header */}
-                <box cssClasses={["list-row"]} spacing={10} hexpand>
-                  <box cssClasses={["pill", "accent"]} halign={Gtk.Align.CENTER} valign={Gtk.Align.CENTER}>
+                <box cssClasses={["list-row"]} spacing={12} hexpand>
+                  <box
+                    cssClasses={["pill", "accent"]}
+                    widthRequest={36}
+                    heightRequest={36}
+                    hexpand={false}
+                    vexpand={false}
+                    halign={Gtk.Align.START}
+                    valign={Gtk.Align.CENTER}
+                  >
                     <label label="✦" hexpand vexpand halign={Gtk.Align.CENTER} valign={Gtk.Align.CENTER} xalign={0.5} yalign={0.5} />
                   </box>
                   <box orientation={Gtk.Orientation.VERTICAL} hexpand halign={Gtk.Align.START} spacing={2}>
