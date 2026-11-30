@@ -150,9 +150,15 @@ hl.bind(mod .. " + V", hl.dsp.exec_cmd("ags request toggle-launcher-cliphist"))
 hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd("~/.local/bin/custom-os-capture screenshot"))
 hl.bind(mod .. " + SHIFT + R", hl.dsp.exec_cmd("~/.local/bin/custom-os-capture record"))
 
--- Fokus mit Pfeiltasten
-hl.bind(mod .. " + left", hl.dsp.focus({ direction = "left" }))
-hl.bind(mod .. " + right", hl.dsp.focus({ direction = "right" }))
+-- Desktop / Workspace wechseln mit Super + Pfeil links/rechts
+hl.bind(mod .. " + left", hl.dsp.focus({ workspace = "r-1" }))
+hl.bind(mod .. " + right", hl.dsp.focus({ workspace = "r+1" }))
+hl.bind(mod .. " + SHIFT + left", hl.dsp.window.move({ workspace = "r-1" }))
+hl.bind(mod .. " + SHIFT + right", hl.dsp.window.move({ workspace = "r+1" }))
+
+-- Fensterfokus mit Super + Alt + Pfeiltasten (und Super + hoch/runter)
+hl.bind(mod .. " + ALT + left", hl.dsp.focus({ direction = "left" }))
+hl.bind(mod .. " + ALT + right", hl.dsp.focus({ direction = "right" }))
 hl.bind(mod .. " + up", hl.dsp.focus({ direction = "up" }))
 hl.bind(mod .. " + down", hl.dsp.focus({ direction = "down" }))
 
