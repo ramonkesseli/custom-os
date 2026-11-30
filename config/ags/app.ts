@@ -9,11 +9,13 @@ import NotificationPopups from "./widget/Notifications"
 import createOsd, { OsdController } from "./widget/Osd"
 import createHelpOverlay, { HelpOverlayController } from "./widget/HelpOverlay"
 import DesktopWidgets from "./widget/DesktopWidgets"
+import createSettingsApp, { SettingsController } from "./widget/SettingsApp"
 
 const [focusMode, setFocusMode] = createState(false)
 let launcher: LauncherController | null = null
 let osd: OsdController | null = null
 let helpOverlay: HelpOverlayController | null = null
+let settingsApp: SettingsController | null = null
 
 const toggleFocus = () => {
   const next = !focusMode.get()
@@ -52,6 +54,10 @@ app.start({
         helpOverlay?.toggle()
         res("ok")
         break
+      case "toggle-settings":
+        settingsApp?.toggle()
+        res("ok")
+        break
       case "osd-volume":
         osd?.showVolume()
         res("ok")
@@ -70,13 +76,14 @@ app.start({
         break
       }
       default:
-        res(`unknown request: ${request}`)
+        res(`unknown request: ${cmd}`)
     }
   },
   main() {
     launcher = createLauncher()
     osd = createOsd()
     helpOverlay = createHelpOverlay()
+    settingsApp = createSettingsApp()
     NotificationPopups()
 
     // Statusleiste automatisch auf allen angeschlossenen Monitoren (1 oder 2) starten

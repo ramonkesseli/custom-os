@@ -123,5 +123,18 @@ Keywords=teams;microsoft;chat;meeting;
 EOF
 fi
 
+# 8. Custom OS Einstellungen App (erscheint direkt in Super / Alle Apps)
+cat > "${APP_DIR}/custom-os-settings.desktop" <<'EOF'
+[Desktop Entry]
+Name=Einstellungen
+Comment=Custom OS Design, Widgets, Netzwerk, Anzeige & System
+Exec=ags request toggle-settings
+Icon=preferences-system
+Terminal=false
+Type=Application
+Categories=Settings;System;
+Keywords=settings;einstellungen;theme;wallpaper;widgets;wlan;bluetooth;
+EOF
+
 update-desktop-database "${APP_DIR}" >/dev/null 2>&1 || true
-echo "[OK] Google Workspace, GeForce NOW, Spotify/Teams-Wayland & Office-Dateizuordnung eingerichtet."
+echo "[OK] Google Workspace, GeForce NOW, Einstellungen, Spotify/Teams-Wayland & Office-Dateizuordnung eingerichtet."

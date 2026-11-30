@@ -399,7 +399,16 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
 
       <popover halign={Gtk.Align.END}>
         <box orientation={Gtk.Orientation.VERTICAL} spacing={10} widthRequest={295}>
-          <label label="Kontrollzentrum" cssClasses={["card-title"]} halign={Gtk.Align.START} />
+          <box hexpand spacing={6}>
+            <label label="Kontrollzentrum" cssClasses={["card-title"]} hexpand halign={Gtk.Align.START} />
+            <button
+              cssClasses={["copy-btn"]}
+              tooltipText="Custom OS Einstellungen öffnen (Super + I)"
+              onClicked={() => execAsync(["ags", "request", "toggle-settings"]).catch(() => {})}
+            >
+              <label label="⚙ Einstellungen" />
+            </button>
+          </box>
 
           {/* Lautstärke-Slider */}
           <box spacing={8} cssClasses={["list-row"]}>
@@ -485,55 +494,10 @@ export default function ControlCenter({ focusMode, onToggleFocus }: ControlCente
             </button>
           </box>
 
-          <box spacing={8} homogeneous>
-            <button
-              cssClasses={activePanel((p) => (p === "wallpaper" ? ["pill", "active"] : ["pill"]))}
-              onClicked={() => togglePanel("wallpaper")}
-            >
-              <label label="󰸉 Theme" />
-            </button>
-            <button
-              cssClasses={activePanel((p) => (p === "widgets" ? ["pill", "active"] : ["pill"]))}
-              onClicked={() => togglePanel("widgets")}
-            >
-              <label label="󰕮 Widgets" />
-            </button>
-          </box>
-
           {/* Power-Profil */}
           <button cssClasses={["pill"]} onClicked={cyclePowerProfile}>
             <label label={powerProfile((p) => `⚡ Energieprofil: ${POWER_LABELS[p] ?? p}`)} />
           </button>
-
-          {/* Aufklappbare Desktop-Widget Einstellungen */}
-          <box
-            orientation={Gtk.Orientation.VERTICAL}
-            spacing={6}
-            visible={activePanel((p) => p === "widgets")}
-          >
-            <label label="Desktop-Widgets (An/Aus & Position)" cssClasses={["card-subtitle"]} halign={Gtk.Align.START} />
-            {WIDGET_TOGGLES.map((item) => (
-              <box spacing={6}>
-                <button
-                  hexpand
-                  cssClasses={widgetsState((s) => (s[item.key] ? ["pill", "active"] : ["list-row"]))}
-                  onClicked={() => toggleWidget(item.key)}
-                >
-                  <box hexpand spacing={6}>
-                    <label label={item.label} hexpand halign={Gtk.Align.START} />
-                    <label label={widgetsState((s) => (s[item.key] ? "An" : "Aus"))} cssClasses={["card-subtitle"]} />
-                  </box>
-                </button>
-                <button
-                  cssClasses={["copy-btn"]}
-                  tooltipText="Zwischen linker und rechter Bildschirmseite wechseln"
-                  onClicked={() => toggleWidgetSide(item.key)}
-                >
-                  <label label={widgetsState((s) => (s.sides[item.key] === "left" ? "◀ L" : "R ▶"))} />
-                </button>
-              </box>
-            ))}
-          </box>
 
           {/* Aufklappbares WLAN-Menü */}
           <box
