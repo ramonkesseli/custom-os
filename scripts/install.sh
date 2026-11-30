@@ -43,7 +43,7 @@ PACMAN_PKGS=(
   dart-sass vala blueprint-compiler
   pipewire pipewire-alsa pipewire-pulse pipewire-jack wireplumber pamixer playerctl
   networkmanager network-manager-applet nm-connection-editor bluez bluez-utils blueman
-  wireguard-tools openresolv ufw
+  wireguard-tools systemd-resolvconf ufw
   upower power-profiles-daemon brightnessctl xdg-user-dirs
 
   # Dateimanager, Terminal & Tools
@@ -136,6 +136,7 @@ sudo chmod 440 /etc/sudoers.d/custom-os-system
 # DNS sauber über NetworkManager + systemd-resolved (funktioniert stabil mit WLAN-Wechsel & WireGuard)
 sudo rm -f /etc/NetworkManager/conf.d/rc-manager.conf
 sudo systemctl enable --now systemd-resolved || true
+sudo ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf || true
 
 # 6. Dotfiles verlinken & Konfiguration initialisieren
 echo "[6/7] Verlinke Dotfiles und initialisiere Material-3 Theme..."
