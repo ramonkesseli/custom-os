@@ -96,12 +96,34 @@ export default function createLauncher(): LauncherController {
     )
   }
 
+  const getAllAppsResults = (): LocalResult[] => {
+    const seen = new Set<string>()
+    return apps
+      .get_list()
+      .filter((a) => {
+        if (!a?.name || seen.has(a.name)) return false
+        seen.add(a.name)
+        return true
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, "de"))
+      .map((appItem) => ({
+        kind: "app" as const,
+        title: appItem.name,
+        subtitle: appItem.description || "Anwendung öffnen",
+        icon: appItem.iconName || "application-x-executable-symbolic",
+        onActivate: () => {
+          appItem.launch()
+          closeLauncher()
+        },
+      }))
+  }
+
   const updateLocalResults = async (raw: string) => {
     const q = raw.trim()
     setSelectedIndex(0)
 
     if (!q) {
-      setResults([])
+      setResults(getAllAppsResults())
       return
     }
 
@@ -135,7 +157,7 @@ export default function createLauncher(): LauncherController {
     const homelabHits = searchHomelabLinks(q, closeLauncher)
     items.push(...homelabHits)
 
-    const matchedApps = apps.fuzzy_query(q).slice(0, 5)
+    const matchedApps = apps.fuzzy_query(q).slice(0, 8)
     for (const appItem of matchedApps) {
       items.push({
         kind: "app",
@@ -153,14 +175,21 @@ export default function createLauncher(): LauncherController {
 
     const files = await searchLocalFiles(q)
     if (query.get().trim() === q) {
-      setResults([...items, ...files].slice(0, 8))
+      setResults([...items, ...files].slice(0, 12))
     }
   }
 
   const triggerPrimaryAction = (forceAi = false) => {
     const q = query.get().trim()
-    if (!q) return
     const list = results.get()
+
+    if (!q) {
+      if (list.length > 0) {
+        const idx = Math.min(selectedIndex.get(), list.length - 1)
+        list[idx]?.onActivate()
+      }
+      return
+    }
 
     if (forceAi || q.startsWith("?") || list.length === 0) {
       askAi(q, false)
@@ -189,7 +218,8 @@ export default function createLauncher(): LauncherController {
     resetAi()
     apps.reload()
     setQuery("")
-    setResults([])
+    setSelectedIndex(0)
+    setResults(mode === "default" ? getAllAppsResults() : [])
     setVisible(true)
 
     if (mode === "cliphist") {
@@ -275,24 +305,39 @@ export default function createLauncher(): LauncherController {
             </button>
           </box>
 
-          {/* Lokale Treffer + automatisches Smart-Routing auf Gemini */}
-          <box orientation={Gtk.Orientation.VERTICAL} spacing={4} visible={aiOpen((open) => !open)}>
-            <For each={results}>
-              {(item, idx) => (
-                <button
-                  cssClasses={selectedIndex((sel) => ["result-item", sel === idx.get() ? "selected" : ""])}
-                  onClicked={() => item.onActivate()}
-                >
-                  <box spacing={10} halign={Gtk.Align.START}>
-                    <image iconName={item.icon} pixelSize={20} />
-                    <box orientation={Gtk.Orientation.VERTICAL}>
-                      <label label={item.title} halign={Gtk.Align.START} />
-                      <label label={item.subtitle} cssClasses={["card-subtitle"]} halign={Gtk.Align.START} />
-                    </box>
-                  </box>
-                </button>
-              )}
-            </For>
+          {/* Lokale Treffer (Alle Apps scrollbar) + automatisches Smart-Routing auf Gemini */}
+          <box orientation={Gtk.Orientation.VERTICAL} spacing={6} visible={aiOpen((open) => !open)}>
+            <label
+              visible={query((q) => q.trim().length === 0)}
+              label="Alle Apps"
+              cssClasses={["card-subtitle"]}
+              halign={Gtk.Align.START}
+            />
+            <Gtk.ScrolledWindow
+              visible={results((list) => list.length > 0)}
+              maxContentHeight={420}
+              propagateNaturalHeight
+              hscrollbarPolicy={Gtk.PolicyType.NEVER}
+            >
+              <box orientation={Gtk.Orientation.VERTICAL} spacing={4}>
+                <For each={results}>
+                  {(item, idx) => (
+                    <button
+                      cssClasses={selectedIndex((sel) => ["result-item", sel === idx.get() ? "selected" : ""])}
+                      onClicked={() => item.onActivate()}
+                    >
+                      <box spacing={10} halign={Gtk.Align.START}>
+                        <image iconName={item.icon} pixelSize={22} />
+                        <box orientation={Gtk.Orientation.VERTICAL}>
+                          <label label={item.title} halign={Gtk.Align.START} />
+                          <label label={item.subtitle} cssClasses={["card-subtitle"]} halign={Gtk.Align.START} />
+                        </box>
+                      </box>
+                    </button>
+                  )}
+                </For>
+              </box>
+            </Gtk.ScrolledWindow>
 
             {/* Gemini-Fallback-Option */}
             <button
