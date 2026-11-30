@@ -26,9 +26,13 @@ export function openNotificationApp(id: number, appName: string, desktopEntry?: 
     // ignorieren
   }
 
-  // 2. Fenster auf Hyprland fokussieren oder App starten
+  // 2. Sonderfall: Custom OS Update-Benachrichtigung -> direkt Updates-Tab öffnen
   const hint = (desktopEntry || appName || "").trim()
   if (!hint) return
+  if (hint.toLowerCase().includes("custom os update")) {
+    execAsync(["ags", "request", "toggle-settings-updates"]).catch(() => {})
+    return
+  }
 
   const pyScript = `
 import json, os, shutil, subprocess, sys

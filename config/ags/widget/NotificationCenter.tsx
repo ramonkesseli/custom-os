@@ -26,18 +26,29 @@ export default function NotificationCenter() {
       .then((out) => {
         const parsed = JSON.parse(out)
         if (parsed?.ok) {
-          setUpdateCount(Number(parsed.behind ?? 0))
+          const prev = updateCount.get()
+          const next = Number(parsed.behind ?? 0)
+          setUpdateCount(next)
+          if (next > prev && next > 0) {
+            execAsync([
+              "notify-send",
+              "-a",
+              "Custom OS Update",
+              `Custom OS Update verfügbar (${next})`,
+              "Klicke hier zum Öffnen der Update-Einstellungen",
+            ]).catch(() => {})
+          }
         }
       })
       .catch(() => {})
   }
 
-  // Direkt 10s nach Start & dann alle 30 Minuten leise nach Updates suchen
-  GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 10, () => {
+  // Direkt 8s nach Start & dann alle 3 Minuten leise nach Updates suchen
+  GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 8, () => {
     checkUpdatesQuiet()
     return GLib.SOURCE_REMOVE
   })
-  GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1800, () => {
+  GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 180, () => {
     checkUpdatesQuiet()
     return GLib.SOURCE_CONTINUE
   })
@@ -116,6 +127,7 @@ export default function NotificationCenter() {
           popoverRef = self
           self.connect("show", () => {
             setUnread(0)
+            checkUpdatesQuiet()
           })
         }}
       >
