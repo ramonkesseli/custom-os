@@ -42,6 +42,10 @@ app.start({
         launcher?.toggle("clipboard")
         res("ok")
         break
+      case "toggle-launcher-screenshot":
+        launcher?.toggle("screenshot")
+        res("ok")
+        break
       case "toggle-launcher-cliphist":
         launcher?.toggle("cliphist")
         res("ok")

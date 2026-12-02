@@ -23,7 +23,7 @@ import {
 } from "../lib/search"
 
 export interface LauncherController {
-  toggle: (mode?: "default" | "clipboard" | "cliphist") => void
+  toggle: (mode?: "default" | "clipboard" | "cliphist" | "screenshot") => void
 }
 
 export default function createLauncher(): LauncherController {
@@ -110,17 +110,26 @@ export default function createLauncher(): LauncherController {
     setVisible(false)
   }
 
-  const askAi = (promptText: string, appendToHistory = false) => {
+  const askAi = (promptText: string, appendToHistory = false, imageBase64?: string, displayLabel?: string) => {
     const cleanPrompt = promptText.replace(/^\?\s*/, "").trim()
     if (!cleanPrompt) return
 
     activeStream?.cancel()
-    const nextHistory: ChatMessage[] = appendToHistory
-      ? [...aiHistory.get(), { role: "user", content: cleanPrompt }]
-      : [{ role: "user", content: cleanPrompt }]
+    const userMsg: ChatMessage = {
+      role: "user",
+      content: cleanPrompt,
+      ...(imageBase64 ? { imageBase64, imageMimeType: "image/png" } : {}),
+    }
+    const nextHistory: ChatMessage[] = appendToHistory ? [...aiHistory.get(), userMsg] : [userMsg]
+
+    const displayUserMsg: ChatMessage = {
+      role: "user",
+      content: displayLabel || cleanPrompt,
+    }
+    const nextDisplay: ChatMessage[] = appendToHistory ? [...aiMessages.get(), displayUserMsg] : [displayUserMsg]
 
     setAiHistory(nextHistory)
-    setAiMessages([...nextHistory, { role: "assistant", content: "…" }])
+    setAiMessages([...nextDisplay, { role: "assistant", content: "…" }])
     setAiOpen(true)
     setAiLoading(true)
     setAiAnswer("")
@@ -133,15 +142,14 @@ export default function createLauncher(): LauncherController {
       (delta) => {
         accumulated += delta
         setAiAnswer(accumulated)
-        setAiMessages([...nextHistory, { role: "assistant", content: accumulated }])
+        setAiMessages([...nextDisplay, { role: "assistant", content: accumulated }])
         scrollAiToBottom()
       },
       () => {
         setAiLoading(false)
         if (accumulated) {
-          const doneHist: ChatMessage[] = [...nextHistory, { role: "assistant", content: accumulated }]
-          setAiHistory(doneHist)
-          setAiMessages(doneHist)
+          setAiHistory([...nextHistory, { role: "assistant", content: accumulated }])
+          setAiMessages([...nextDisplay, { role: "assistant", content: accumulated }])
           scrollAiToBottom()
         }
       },
@@ -149,7 +157,7 @@ export default function createLauncher(): LauncherController {
         setAiLoading(false)
         const errMsg = `⚠️ ${err}`
         setAiAnswer(errMsg)
-        setAiMessages([...nextHistory, { role: "assistant", content: errMsg }])
+        setAiMessages([...nextDisplay, { role: "assistant", content: errMsg }])
         scrollAiToBottom()
       },
     )
@@ -268,7 +276,7 @@ export default function createLauncher(): LauncherController {
     closeLauncher()
   }
 
-  const toggle = async (mode: "default" | "clipboard" | "cliphist" = "default") => {
+  const toggle = async (mode: "default" | "clipboard" | "cliphist" | "screenshot" = "default") => {
     if (visible.get() && mode === "default") {
       closeLauncher()
       return
@@ -291,6 +299,15 @@ export default function createLauncher(): LauncherController {
         const prompt = `Erkläre oder hilf mir bei diesem Inhalt aus meiner Zwischenablage:\n\n\`\`\`\n${clip.slice(0, 3000)}\n\`\`\``
         setQuery("? Zwischenablage analysieren")
         askAi(prompt, false)
+      }
+    } else if (mode === "screenshot") {
+      setAiProvider("gemini")
+      const b64 = (await execAsync(["base64", "-w", "0", "/tmp/custom-os-gemini-shot.png"]).catch(() => "")).trim()
+      if (b64) {
+        const prompt =
+          "Analysiere diesen Screenshot. Wenn es eine Aufgabe, Frage oder ein Problem ist (z. B. Schule, Mathe, Informatik, Text), löse sie Schritt für Schritt klar, kurz und übersichtlich auf Deutsch. Wenn es Code oder ein Fehler ist, erkläre Ursache und Lösung."
+        setQuery("? Screenshot analysieren")
+        askAi(prompt, false, b64, "📸 Screenshot analysieren")
       }
     }
 

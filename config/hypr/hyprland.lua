@@ -161,6 +161,7 @@ hl.bind(mod .. " + I", hl.dsp.exec_cmd("ags request toggle-settings"))
 hl.bind(mod .. " + P", hl.dsp.exec_cmd('bash -c \'pgrep -x scrcpy && pkill -x scrcpy || scrcpy --stay-awake --window-title "Android Screen"\''))
 hl.bind(mod .. " + V", hl.dsp.exec_cmd("ags request toggle-launcher-cliphist"))
 hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd("~/.local/bin/custom-os-capture screenshot"))
+hl.bind(mod .. " + SHIFT + A", hl.dsp.exec_cmd("~/.local/bin/custom-os-capture gemini"))
 hl.bind(mod .. " + SHIFT + R", hl.dsp.exec_cmd("~/.local/bin/custom-os-capture record"))
 
 -- Desktop / Workspace wechseln mit Super + Pfeil links/rechts (begrenzt auf 1–4)

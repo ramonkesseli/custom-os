@@ -39,7 +39,8 @@ const SECTIONS: { title: string; items: [string, string][] }[] = [
   {
     title: "Capture, Design & System",
     items: [
-      ["Super + Shift + S", "Screenshot + Editor (satty)"],
+      ["Super + Shift + S", "Screenshot (direkt in Zwischenablage)"],
+      ["Super + Shift + A", "Screenshot direkt an Gemini senden"],
       ["Super + Shift + R", "Bildschirmaufnahme starten / stoppen"],
       ["Super + W", "Zufälliges Wallpaper + Material-3 Theme"],
       ["Super + D", "Fokus- / Deep-Work-Modus"],

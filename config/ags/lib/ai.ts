@@ -1,3 +1,4 @@
+import { writeFile } from "ags/file"
 import { subprocess } from "ags/process"
 import { loadConfig } from "./config"
 
@@ -6,6 +7,8 @@ export type AiProvider = "gemini" | "ollama"
 export interface ChatMessage {
   role: "user" | "assistant"
   content: string
+  imageBase64?: string
+  imageMimeType?: string
 }
 
 export interface MarkdownSegment {
@@ -106,6 +109,7 @@ export function streamAiResponse(
       new Set([preferred, "gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash"]),
     )
 
+    const payloadPath = "/tmp/custom-os-ai-payload.json"
     const payload = JSON.stringify({
       system_instruction: {
         parts: [
@@ -114,11 +118,24 @@ export function streamAiResponse(
           },
         ],
       },
-      contents: history.map((m) => ({
-        role: m.role === "assistant" ? "model" : "user",
-        parts: [{ text: m.content }],
-      })),
+      contents: history.map((m) => {
+        const parts: any[] = []
+        if (m.imageBase64) {
+          parts.push({
+            inline_data: {
+              mime_type: m.imageMimeType || "image/png",
+              data: m.imageBase64,
+            },
+          })
+        }
+        parts.push({ text: m.content })
+        return {
+          role: m.role === "assistant" ? "model" : "user",
+          parts,
+        }
+      }),
     })
+    writeFile(payloadPath, payload)
 
     let cancelled = false
     let activeProc: ReturnType<typeof subprocess> | null = null
@@ -151,7 +168,7 @@ export function streamAiResponse(
       const nonSseLines: string[] = []
 
       const proc = subprocess(
-        ["curl", "-sS", "-N", "-X", "POST", "-H", "Content-Type: application/json", "-d", payload, url],
+        ["curl", "-sS", "-N", "-X", "POST", "-H", "Content-Type: application/json", "-d", `@${payloadPath}`, url],
         (line) => {
           if (cancelled) return
           if (!line.startsWith("data:")) {

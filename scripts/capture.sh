@@ -58,8 +58,15 @@ case "${MODE}" in
     nohup wf-recorder -g "${REGION}" -f "${FILE}" >/dev/null 2>&1 &
     ;;
 
+  gemini)
+    REGION="$(slurp)" || exit 0
+    TMP_SHOT="/tmp/custom-os-gemini-shot.png"
+    grim -g "${REGION}" "${TMP_SHOT}"
+    ags request toggle-launcher-screenshot >/dev/null 2>&1 || true
+    ;;
+
   *)
-    echo "Nutzung: custom-os-capture [screenshot|screenshot-full|record]"
+    echo "Nutzung: custom-os-capture [screenshot|screenshot-edit|screenshot-full|gemini|record]"
     exit 1
     ;;
 esac
