@@ -464,8 +464,8 @@ export default function createLauncher(): LauncherController {
                 orientation={Gtk.Orientation.VERTICAL}
                 valign={Gtk.Align.START}
                 spacing={10}
-                marginTop={6}
-                marginBottom={8}
+                marginTop={8}
+                marginBottom={10}
                 marginEnd={10}
               >
                 <For each={aiSegments}>
@@ -488,6 +488,7 @@ export default function createLauncher(): LauncherController {
                           cssClasses={["code-text"]}
                           halign={Gtk.Align.START}
                           xalign={0}
+                          canFocus={false}
                           selectable
                           wrap
                           wrapMode={Pango.WrapMode.WORD_CHAR}
@@ -501,6 +502,7 @@ export default function createLauncher(): LauncherController {
                         halign={Gtk.Align.START}
                         valign={Gtk.Align.START}
                         xalign={0}
+                        canFocus={false}
                         selectable
                         wrap
                         wrapMode={Pango.WrapMode.WORD_CHAR}
