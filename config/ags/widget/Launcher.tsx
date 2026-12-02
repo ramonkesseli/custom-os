@@ -8,6 +8,7 @@ import { loadConfig } from "../lib/config"
 import {
   AiProvider,
   ChatMessage,
+  markdownToPango,
   parseMarkdownSegments,
   streamAiResponse,
   StreamHandle,
@@ -329,7 +330,7 @@ export default function createLauncher(): LauncherController {
         self.add_controller(click)
       }}
     >
-      <box valign={Gtk.Align.START} halign={Gtk.Align.CENTER} marginTop={110}>
+      <box valign={Gtk.Align.START} halign={Gtk.Align.CENTER} marginTop={72}>
         <box
           orientation={Gtk.Orientation.VERTICAL}
           cssClasses={["launcher-card"]}
@@ -450,8 +451,14 @@ export default function createLauncher(): LauncherController {
               </button>
             </box>
 
-            <Gtk.ScrolledWindow maxContentHeight={360} propagateNaturalHeight>
-              <box orientation={Gtk.Orientation.VERTICAL} spacing={8}>
+            <Gtk.ScrolledWindow
+              minContentHeight={140}
+              maxContentHeight={520}
+              propagateNaturalHeight
+              hscrollbarPolicy={Gtk.PolicyType.NEVER}
+              vscrollbarPolicy={Gtk.PolicyType.AUTOMATIC}
+            >
+              <box orientation={Gtk.Orientation.VERTICAL} spacing={10} marginTop={4} marginBottom={6} marginEnd={8}>
                 <For each={aiSegments}>
                   {(seg) =>
                     seg.type === "code" ? (
@@ -476,7 +483,15 @@ export default function createLauncher(): LauncherController {
                         />
                       </box>
                     ) : (
-                      <label label={seg.content} cssClasses={["ai-prose"]} halign={Gtk.Align.START} selectable wrap />
+                      <label
+                        label={markdownToPango(seg.content)}
+                        useMarkup
+                        cssClasses={["ai-prose"]}
+                        halign={Gtk.Align.START}
+                        xalign={0}
+                        selectable
+                        wrap
+                      />
                     )
                   }
                 </For>

@@ -45,6 +45,32 @@ export function parseMarkdownSegments(markdown: string): MarkdownSegment[] {
   return segments.length > 0 ? segments : [{ type: "text", content: markdown }]
 }
 
+/**
+ * Konvertiert Markdown-Text sicher in GTK/Pango-Markup (Fett, Kursiv, Inline-Code, Listen, Überschriften),
+ * damit keine rohen **Sterne** mehr im Chat erscheinen.
+ */
+export function markdownToPango(text: string): string {
+  // 1. XML-Sonderzeichen escapen
+  let out = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+
+  // 2. Überschriften (# / ## / ###)
+  out = out.replace(/^#{1,3}\s+(.+)$/gm, "<b>$1</b>")
+
+  // 3. Aufzählungspunkte (- oder * am Zeilenanfang) -> sauberer Bullet
+  out = out.replace(/^[\t ]*[-*]\s+/gm, "• ")
+
+  // 4. Inline-Code (`...`)
+  out = out.replace(/`([^`\n]+)`/g, "<tt>$1</tt>")
+
+  // 5. Fett (**...**)
+  out = out.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
+
+  // 6. Kursiv (*...*)
+  out = out.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<i>$2</i>")
+
+  return out
+}
+
 export interface StreamHandle {
   cancel: () => void
 }
@@ -67,8 +93,13 @@ export function streamAiResponse(
       return { cancel: () => {} }
     }
 
-    // Bevorzugt gemini-3.5-flash-lite (kaum Überlastung & extrem schnell) mit automatischem Fallback
-    const legacyDefaults = new Set(["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"])
+    // Bevorzugt das günstige & schnelle gemini-3.5-flash-lite mit automatischem Fallback
+    const legacyDefaults = new Set([
+      "gemini-2.5-flash",
+      "gemini-2.5-flash-lite",
+      "gemini-2.0-flash",
+      "gemini-3.8-flash",
+    ])
     const preferred =
       cfg.geminiModel && !legacyDefaults.has(cfg.geminiModel) ? cfg.geminiModel : "gemini-3.5-flash-lite"
     const fallbackModels = Array.from(
