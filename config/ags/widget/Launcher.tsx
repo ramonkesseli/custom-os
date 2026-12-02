@@ -1,4 +1,5 @@
 import GLib from "gi://GLib"
+import Pango from "gi://Pango"
 import app from "ags/gtk4/app"
 import { Astal, Gdk, Gtk } from "ags/gtk4"
 import { createState, For } from "ags"
@@ -452,13 +453,21 @@ export default function createLauncher(): LauncherController {
             </box>
 
             <Gtk.ScrolledWindow
-              minContentHeight={140}
-              maxContentHeight={520}
+              minContentHeight={80}
+              maxContentHeight={460}
               propagateNaturalHeight
+              kineticScrolling
               hscrollbarPolicy={Gtk.PolicyType.NEVER}
               vscrollbarPolicy={Gtk.PolicyType.AUTOMATIC}
             >
-              <box orientation={Gtk.Orientation.VERTICAL} spacing={10} marginTop={4} marginBottom={6} marginEnd={8}>
+              <box
+                orientation={Gtk.Orientation.VERTICAL}
+                valign={Gtk.Align.START}
+                spacing={10}
+                marginTop={6}
+                marginBottom={8}
+                marginEnd={10}
+              >
                 <For each={aiSegments}>
                   {(seg) =>
                     seg.type === "code" ? (
@@ -478,8 +487,10 @@ export default function createLauncher(): LauncherController {
                           label={seg.content}
                           cssClasses={["code-text"]}
                           halign={Gtk.Align.START}
+                          xalign={0}
                           selectable
                           wrap
+                          wrapMode={Pango.WrapMode.WORD_CHAR}
                         />
                       </box>
                     ) : (
@@ -488,9 +499,11 @@ export default function createLauncher(): LauncherController {
                         useMarkup
                         cssClasses={["ai-prose"]}
                         halign={Gtk.Align.START}
+                        valign={Gtk.Align.START}
                         xalign={0}
                         selectable
                         wrap
+                        wrapMode={Pango.WrapMode.WORD_CHAR}
                       />
                     )
                   }
