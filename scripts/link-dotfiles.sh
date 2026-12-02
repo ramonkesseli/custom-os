@@ -38,3 +38,16 @@ ln -sf "${REPO_DIR}/scripts/generate-wallpapers.py" "${HOME}/.local/bin/custom-o
 ln -sf "${REPO_DIR}/scripts/update-manager.sh" "${HOME}/.local/bin/custom-os-update"
 chmod +x "${REPO_DIR}/scripts/set-wallpaper.sh" "${REPO_DIR}/scripts/capture.sh" "${REPO_DIR}/scripts/generate-wallpapers.py" "${REPO_DIR}/scripts/update-manager.sh"
 echo "[Link] ~/.local/bin/custom-os-wallpaper, custom-os-capture, custom-os-wallpapers-init, custom-os-update"
+
+# 'Gemini Chats' als eigene Desktop-App im Launcher registrieren
+mkdir -p "${HOME}/.local/share/applications"
+cat > "${HOME}/.local/share/applications/custom-os-chats.desktop" <<'EOF'
+[Desktop Entry]
+Name=Gemini Chats
+Comment=Gespeicherte KI-Chats ansehen und weiterschreiben
+Exec=ags request open-chats
+Icon=accessories-text-editor
+Terminal=false
+Type=Application
+Categories=Utility;
+EOF

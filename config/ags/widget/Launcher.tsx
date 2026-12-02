@@ -14,6 +14,7 @@ import {
   streamAiResponse,
   StreamHandle,
 } from "../lib/ai"
+import { deleteSavedChat, loadSavedChats, SavedChat, upsertSavedChat } from "../lib/chatStore"
 import {
   evaluateMath,
   LocalResult,
@@ -23,7 +24,7 @@ import {
 } from "../lib/search"
 
 export interface LauncherController {
-  toggle: (mode?: "default" | "clipboard" | "cliphist" | "screenshot") => void
+  toggle: (mode?: "default" | "clipboard" | "cliphist" | "screenshot" | "chats") => void
 }
 
 export default function createLauncher(): LauncherController {
@@ -81,6 +82,9 @@ export default function createLauncher(): LauncherController {
   }
 
   const [aiMessages, setAiMessages] = createState<ChatMessage[]>([])
+  const [savedChats, setSavedChats] = createState<SavedChat[]>(loadSavedChats())
+  const [activeChatId, setActiveChatId] = createState<string | null>(null)
+  const [viewMode, setViewMode] = createState<"search" | "chat" | "chats">("search")
   let aiScrollRef: Gtk.ScrolledWindow | null = null
 
   const scrollAiToBottom = () => {
@@ -97,11 +101,33 @@ export default function createLauncher(): LauncherController {
     activeStream?.cancel()
     activeStream = null
     setAiOpen(false)
+    setViewMode("search")
     setAiLoading(false)
     setAiAnswer("")
     setAiHistory([])
     setAiMessages([])
+    setActiveChatId(null)
     setFollowUpText("")
+  }
+
+  const openSavedChat = (chat: SavedChat) => {
+    activeStream?.cancel()
+    activeStream = null
+    setAiLoading(false)
+    setAiProvider(chat.provider)
+    setActiveChatId(chat.id)
+    setAiHistory(chat.messages)
+    setAiMessages(chat.displayMessages.length > 0 ? chat.displayMessages : chat.messages)
+    setAiOpen(true)
+    setViewMode("chat")
+    scrollAiToBottom()
+  }
+
+  const removeSavedChat = (id: string) => {
+    setSavedChats(deleteSavedChat(id))
+    if (activeChatId.get() === id) {
+      setActiveChatId(null)
+    }
   }
 
   const closeLauncher = () => {
@@ -115,6 +141,9 @@ export default function createLauncher(): LauncherController {
     if (!cleanPrompt) return
 
     activeStream?.cancel()
+    const chatId = appendToHistory && activeChatId.get() ? activeChatId.get()! : `chat-${Date.now()}`
+    setActiveChatId(chatId)
+
     const userMsg: ChatMessage = {
       role: "user",
       content: cleanPrompt,
@@ -127,10 +156,12 @@ export default function createLauncher(): LauncherController {
       content: displayLabel || cleanPrompt,
     }
     const nextDisplay: ChatMessage[] = appendToHistory ? [...aiMessages.get(), displayUserMsg] : [displayUserMsg]
+    const chatTitle = nextDisplay.find((m) => m.role === "user")?.content || cleanPrompt
 
     setAiHistory(nextHistory)
     setAiMessages([...nextDisplay, { role: "assistant", content: "…" }])
     setAiOpen(true)
+    setViewMode("chat")
     setAiLoading(true)
     setAiAnswer("")
     scrollAiToBottom()
@@ -148,8 +179,20 @@ export default function createLauncher(): LauncherController {
       () => {
         setAiLoading(false)
         if (accumulated) {
-          setAiHistory([...nextHistory, { role: "assistant", content: accumulated }])
-          setAiMessages([...nextDisplay, { role: "assistant", content: accumulated }])
+          const finalHist: ChatMessage[] = [...nextHistory, { role: "assistant", content: accumulated }]
+          const finalDisp: ChatMessage[] = [...nextDisplay, { role: "assistant", content: accumulated }]
+          setAiHistory(finalHist)
+          setAiMessages(finalDisp)
+          setSavedChats(
+            upsertSavedChat({
+              id: chatId,
+              title: chatTitle,
+              updatedAt: "",
+              provider: aiProvider.get(),
+              messages: finalHist,
+              displayMessages: finalDisp,
+            }),
+          )
           scrollAiToBottom()
         }
       },
@@ -276,20 +319,23 @@ export default function createLauncher(): LauncherController {
     closeLauncher()
   }
 
-  const toggle = async (mode: "default" | "clipboard" | "cliphist" | "screenshot" = "default") => {
+  const toggle = async (mode: "default" | "clipboard" | "cliphist" | "screenshot" | "chats" = "default") => {
     if (visible.get() && mode === "default") {
       closeLauncher()
       return
     }
 
     resetAi()
+    setSavedChats(loadSavedChats())
     apps.reload()
     setQuery("")
     setSelectedIndex(0)
     setResults(mode === "default" ? getAllAppsResults() : [])
     setVisible(true)
 
-    if (mode === "cliphist") {
+    if (mode === "chats") {
+      setViewMode("chats")
+    } else if (mode === "cliphist") {
       setQuery("cb ")
       const clipItems = await searchClipboardHistory("")
       setResults(clipItems)
@@ -408,13 +454,25 @@ export default function createLauncher(): LauncherController {
           </box>
 
           {/* Lokale Treffer (Alle Apps scrollbar) + automatisches Smart-Routing auf Gemini */}
-          <box orientation={Gtk.Orientation.VERTICAL} spacing={6} visible={aiOpen((open) => !open)}>
-            <label
-              visible={query((q) => q.trim().length === 0)}
-              label="Alle Apps"
-              cssClasses={["card-subtitle"]}
-              halign={Gtk.Align.START}
-            />
+          <box
+            orientation={Gtk.Orientation.VERTICAL}
+            spacing={6}
+            visible={viewMode((m) => m === "search")}
+          >
+            <box hexpand visible={query((q) => q.trim().length === 0)}>
+              <label label="Alle Apps" cssClasses={["card-subtitle"]} hexpand halign={Gtk.Align.START} />
+              <button
+                cssClasses={["copy-btn"]}
+                visible={savedChats((list) => list.length > 0)}
+                onClicked={() => {
+                  setSavedChats(loadSavedChats())
+                  setViewMode("chats")
+                }}
+                tooltipText="Gespeicherte Gemini-Chats öffnen"
+              >
+                <label label={savedChats((list) => `󰋚 Letzte Chats (${list.length})`)} />
+              </button>
+            </box>
             <Gtk.ScrolledWindow
               visible={results((list) => list.length > 0)}
               maxContentHeight={420}
@@ -475,8 +533,82 @@ export default function createLauncher(): LauncherController {
             </button>
           </box>
 
+          {/* Gespeicherte Chats (Verlauf zum Nachlesen & Weiterschreiben) */}
+          <box
+            orientation={Gtk.Orientation.VERTICAL}
+            cssClasses={["ai-response-card"]}
+            spacing={10}
+            visible={viewMode((m) => m === "chats")}
+          >
+            <box hexpand spacing={6}>
+              <label label="󰋚 Gespeicherte Chats" cssClasses={["card-title"]} hexpand halign={Gtk.Align.START} />
+              <button
+                cssClasses={["copy-btn"]}
+                onClicked={() => setViewMode(aiMessages.get().length > 0 ? "chat" : "search")}
+                tooltipText="Zurück"
+              >
+                <label label="← Zurück" />
+              </button>
+            </box>
+
+            <label
+              visible={savedChats((list) => list.length === 0)}
+              label="Noch keine gespeicherten Chats — stelle einfach eine Frage an Gemini!"
+              cssClasses={["card-subtitle"]}
+              halign={Gtk.Align.START}
+              wrap
+            />
+
+            <Gtk.ScrolledWindow
+              heightRequest={360}
+              vexpand
+              kineticScrolling
+              hscrollbarPolicy={Gtk.PolicyType.NEVER}
+              vscrollbarPolicy={Gtk.PolicyType.AUTOMATIC}
+              visible={savedChats((list) => list.length > 0)}
+            >
+              <box orientation={Gtk.Orientation.VERTICAL} valign={Gtk.Align.START} spacing={6} marginEnd={8}>
+                <For each={savedChats}>
+                  {(chat) => (
+                    <box cssClasses={["list-row"]} spacing={8} hexpand>
+                      <button
+                        cssClasses={["copy-btn"]}
+                        hexpand
+                        halign={Gtk.Align.FILL}
+                        onClicked={() => openSavedChat(chat)}
+                        tooltipText="Chat öffnen & weiterschreiben"
+                      >
+                        <box orientation={Gtk.Orientation.VERTICAL} spacing={2} hexpand halign={Gtk.Align.START}>
+                          <label label={chat.title} halign={Gtk.Align.START} wrap />
+                          <label
+                            label={`${chat.updatedAt}  ·  ${Math.ceil(chat.messages.length / 2)} Frage(n)  ·  ${chat.provider === "gemini" ? "Gemini" : "Ollama"}`}
+                            cssClasses={["card-subtitle"]}
+                            halign={Gtk.Align.START}
+                          />
+                        </box>
+                      </button>
+                      <button
+                        cssClasses={["copy-btn"]}
+                        valign={Gtk.Align.CENTER}
+                        onClicked={() => removeSavedChat(chat.id)}
+                        tooltipText="Chat löschen"
+                      >
+                        <label label="✕" />
+                      </button>
+                    </box>
+                  )}
+                </For>
+              </box>
+            </Gtk.ScrolledWindow>
+          </box>
+
           {/* Ausklappbare Material-3 KI-Antwortkarte (mit komplettem Chat-Verlauf) */}
-          <box orientation={Gtk.Orientation.VERTICAL} cssClasses={["ai-response-card"]} spacing={10} visible={aiOpen}>
+          <box
+            orientation={Gtk.Orientation.VERTICAL}
+            cssClasses={["ai-response-card"]}
+            spacing={10}
+            visible={viewMode((m) => m === "chat")}
+          >
             <box hexpand spacing={6}>
               <label
                 hexpand
@@ -488,6 +620,16 @@ export default function createLauncher(): LauncherController {
                     : `${aiProvider.get() === "gemini" ? "Gemini" : "Ollama"} Chat`,
                 )}
               />
+              <button
+                cssClasses={["copy-btn"]}
+                onClicked={() => {
+                  setSavedChats(loadSavedChats())
+                  setViewMode("chats")
+                }}
+                tooltipText="Alle gespeicherten Chats anzeigen"
+              >
+                <label label="󰋚 Verlauf" />
+              </button>
               <button cssClasses={["copy-btn"]} onClicked={resetAi} tooltipText="Neuen Chat starten">
                 <label label="Neu" />
               </button>

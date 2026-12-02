@@ -46,6 +46,10 @@ app.start({
         launcher?.toggle("screenshot")
         res("ok")
         break
+      case "open-chats":
+        launcher?.toggle("chats")
+        res("ok")
+        break
       case "toggle-launcher-cliphist":
         launcher?.toggle("cliphist")
         res("ok")
