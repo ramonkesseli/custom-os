@@ -80,6 +80,19 @@ export default function createLauncher(): LauncherController {
     execAsync(["bash", "-c", `printf '%s' ${JSON.stringify(text)} | wl-copy`]).catch(() => {})
   }
 
+  const [aiMessages, setAiMessages] = createState<ChatMessage[]>([])
+  let aiScrollRef: Gtk.ScrolledWindow | null = null
+
+  const scrollAiToBottom = () => {
+    GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+      if (aiScrollRef) {
+        const vadj = aiScrollRef.get_vadjustment()
+        vadj.set_value(Math.max(0, vadj.get_upper() - vadj.get_page_size()))
+      }
+      return GLib.SOURCE_REMOVE
+    })
+  }
+
   const resetAi = () => {
     activeStream?.cancel()
     activeStream = null
@@ -87,6 +100,7 @@ export default function createLauncher(): LauncherController {
     setAiLoading(false)
     setAiAnswer("")
     setAiHistory([])
+    setAiMessages([])
     setFollowUpText("")
   }
 
@@ -106,9 +120,11 @@ export default function createLauncher(): LauncherController {
       : [{ role: "user", content: cleanPrompt }]
 
     setAiHistory(nextHistory)
+    setAiMessages([...nextHistory, { role: "assistant", content: "…" }])
     setAiOpen(true)
     setAiLoading(true)
     setAiAnswer("")
+    scrollAiToBottom()
 
     let accumulated = ""
     activeStream = streamAiResponse(
@@ -117,16 +133,24 @@ export default function createLauncher(): LauncherController {
       (delta) => {
         accumulated += delta
         setAiAnswer(accumulated)
+        setAiMessages([...nextHistory, { role: "assistant", content: accumulated }])
+        scrollAiToBottom()
       },
       () => {
         setAiLoading(false)
         if (accumulated) {
-          setAiHistory([...nextHistory, { role: "assistant", content: accumulated }])
+          const doneHist: ChatMessage[] = [...nextHistory, { role: "assistant", content: accumulated }]
+          setAiHistory(doneHist)
+          setAiMessages(doneHist)
+          scrollAiToBottom()
         }
       },
       (err) => {
         setAiLoading(false)
-        setAiAnswer(`⚠️ ${err}`)
+        const errMsg = `⚠️ ${err}`
+        setAiAnswer(errMsg)
+        setAiMessages([...nextHistory, { role: "assistant", content: errMsg }])
+        scrollAiToBottom()
       },
     )
   }
@@ -434,9 +458,9 @@ export default function createLauncher(): LauncherController {
             </button>
           </box>
 
-          {/* Ausklappbare Material-3 KI-Antwortkarte */}
+          {/* Ausklappbare Material-3 KI-Antwortkarte (mit komplettem Chat-Verlauf) */}
           <box orientation={Gtk.Orientation.VERTICAL} cssClasses={["ai-response-card"]} spacing={10} visible={aiOpen}>
-            <box hexpand>
+            <box hexpand spacing={6}>
               <label
                 hexpand
                 halign={Gtk.Align.START}
@@ -444,48 +468,43 @@ export default function createLauncher(): LauncherController {
                 label={aiLoading((loading) =>
                   loading
                     ? `${aiProvider.get() === "gemini" ? "Gemini" : "Ollama"} antwortet…`
-                    : `${aiProvider.get() === "gemini" ? "Gemini" : "Ollama"} Antwort`,
+                    : `${aiProvider.get() === "gemini" ? "Gemini" : "Ollama"} Chat`,
                 )}
               />
+              <button cssClasses={["copy-btn"]} onClicked={resetAi} tooltipText="Neuen Chat starten">
+                <label label="Neu" />
+              </button>
               <button cssClasses={["copy-btn"]} onClicked={openInBrowser}>
                 <label label="Im Browser öffnen ↗" />
               </button>
             </box>
 
             <Gtk.ScrolledWindow
-              heightRequest={360}
+              heightRequest={380}
               vexpand
               kineticScrolling
               hscrollbarPolicy={Gtk.PolicyType.NEVER}
               vscrollbarPolicy={Gtk.PolicyType.AUTOMATIC}
+              $={(self) => {
+                aiScrollRef = self
+              }}
             >
               <box
                 orientation={Gtk.Orientation.VERTICAL}
                 valign={Gtk.Align.START}
-                spacing={10}
-                marginTop={8}
+                spacing={12}
+                marginTop={6}
                 marginBottom={10}
                 marginEnd={10}
               >
-                <For each={aiSegments}>
-                  {(seg) =>
-                    seg.type === "code" ? (
-                      <box orientation={Gtk.Orientation.VERTICAL} cssClasses={["code-block"]} spacing={6}>
-                        <box hexpand>
-                          <label
-                            label={seg.language || "code"}
-                            cssClasses={["card-subtitle"]}
-                            hexpand
-                            halign={Gtk.Align.START}
-                          />
-                          <button cssClasses={["copy-btn"]} onClicked={() => copyToClipboard(seg.content)}>
-                            <label label="Kopieren" />
-                          </button>
-                        </box>
+                <For each={aiMessages}>
+                  {(msg) =>
+                    msg.role === "user" ? (
+                      <box halign={Gtk.Align.END}>
                         <label
-                          label={seg.content}
-                          cssClasses={["code-text"]}
-                          halign={Gtk.Align.START}
+                          label={msg.content}
+                          cssClasses={["chat-user-bubble"]}
+                          halign={Gtk.Align.END}
                           xalign={0}
                           canFocus={false}
                           selectable
@@ -494,18 +513,48 @@ export default function createLauncher(): LauncherController {
                         />
                       </box>
                     ) : (
-                      <label
-                        label={markdownToPango(seg.content)}
-                        useMarkup
-                        cssClasses={["ai-prose"]}
-                        halign={Gtk.Align.START}
-                        valign={Gtk.Align.START}
-                        xalign={0}
-                        canFocus={false}
-                        selectable
-                        wrap
-                        wrapMode={Pango.WrapMode.WORD_CHAR}
-                      />
+                      <box orientation={Gtk.Orientation.VERTICAL} spacing={8}>
+                        {parseMarkdownSegments(msg.content || "…").map((seg) =>
+                          seg.type === "code" ? (
+                            <box orientation={Gtk.Orientation.VERTICAL} cssClasses={["code-block"]} spacing={6}>
+                              <box hexpand>
+                                <label
+                                  label={seg.language || "code"}
+                                  cssClasses={["card-subtitle"]}
+                                  hexpand
+                                  halign={Gtk.Align.START}
+                                />
+                                <button cssClasses={["copy-btn"]} onClicked={() => copyToClipboard(seg.content)}>
+                                  <label label="Kopieren" />
+                                </button>
+                              </box>
+                              <label
+                                label={seg.content}
+                                cssClasses={["code-text"]}
+                                halign={Gtk.Align.START}
+                                xalign={0}
+                                canFocus={false}
+                                selectable
+                                wrap
+                                wrapMode={Pango.WrapMode.WORD_CHAR}
+                              />
+                            </box>
+                          ) : (
+                            <label
+                              label={markdownToPango(seg.content)}
+                              useMarkup
+                              cssClasses={["ai-prose"]}
+                              halign={Gtk.Align.START}
+                              valign={Gtk.Align.START}
+                              xalign={0}
+                              canFocus={false}
+                              selectable
+                              wrap
+                              wrapMode={Pango.WrapMode.WORD_CHAR}
+                            />
+                          ),
+                        )}
+                      </box>
                     )
                   }
                 </For>

@@ -207,6 +207,15 @@ window.Launcher {
   padding: 6px 0;
 }
 
+.chat-user-bubble {
+  padding: 8px 14px;
+  border-radius: 16px;
+  background-color: color.change($primary-container, $alpha: 0.72);
+  color: $on-primary-container;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
 .code-block {
   margin: 8px 0;
   padding: 10px 12px;
