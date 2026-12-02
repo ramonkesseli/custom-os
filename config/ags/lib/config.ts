@@ -52,7 +52,7 @@ const DEFAULT_CONFIG: CustomOsConfig = {
   ai: {
     defaultProvider: "gemini",
     geminiApiKey: "",
-    geminiModel: "gemini-2.5-flash",
+    geminiModel: "gemini-2.5-flash-lite",
     ollamaUrl: "http://127.0.0.1:11434",
     ollamaModel: "llama3.1:8b",
   },

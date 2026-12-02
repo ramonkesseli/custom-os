@@ -67,7 +67,13 @@ export function streamAiResponse(
       return { cancel: () => {} }
     }
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${cfg.geminiModel}:streamGenerateContent?alt=sse&key=${cfg.geminiApiKey}`
+    // Bevorzugt gemini-2.5-flash-lite (kaum Überlastung & sehr schnell) mit automatischem Fallback
+    const preferred =
+      cfg.geminiModel && cfg.geminiModel !== "gemini-2.5-flash" ? cfg.geminiModel : "gemini-2.5-flash-lite"
+    const fallbackModels = Array.from(
+      new Set([preferred, "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-2.5-flash"]),
+    )
+
     const payload = JSON.stringify({
       system_instruction: {
         parts: [
@@ -82,63 +88,106 @@ export function streamAiResponse(
       })),
     })
 
-    let receivedAny = false
-    let hadError = false
-    const nonSseLines: string[] = []
+    let cancelled = false
+    let activeProc: ReturnType<typeof subprocess> | null = null
 
-    const proc = subprocess(
-      ["curl", "-sS", "-N", "-X", "POST", "-H", "Content-Type: application/json", "-d", payload, url],
-      (line) => {
-        if (!line.startsWith("data:")) {
-          if (line.trim()) nonSseLines.push(line)
-          return
-        }
-        const jsonStr = line.slice(5).trim()
-        if (!jsonStr || jsonStr === "[DONE]") return
-        try {
-          const data = JSON.parse(jsonStr)
-          if (data?.error?.message) {
-            hadError = true
-            onError(`Gemini Fehler: ${data.error.message}`)
+    const shouldRetryWithFallback = (errText: string): boolean => {
+      const low = errText.toLowerCase()
+      return (
+        low.includes("high demand") ||
+        low.includes("overloaded") ||
+        low.includes("unavailable") ||
+        low.includes("resource_exhausted") ||
+        low.includes("quota") ||
+        low.includes("rate limit") ||
+        low.includes("429") ||
+        low.includes("503") ||
+        low.includes("not found")
+      )
+    }
+
+    const tryModel = (idx: number) => {
+      if (cancelled) return
+      const model = fallbackModels[idx]
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${cfg.geminiApiKey}`
+
+      let receivedAny = false
+      let apiErrorMsg = ""
+      const nonSseLines: string[] = []
+
+      const proc = subprocess(
+        ["curl", "-sS", "-N", "-X", "POST", "-H", "Content-Type: application/json", "-d", payload, url],
+        (line) => {
+          if (cancelled) return
+          if (!line.startsWith("data:")) {
+            if (line.trim()) nonSseLines.push(line)
             return
           }
-          const parts = data?.candidates?.[0]?.content?.parts ?? []
-          const text = parts.map((p: any) => p?.text ?? "").join("")
-          if (text) {
-            receivedAny = true
-            onChunk(text)
-          }
-        } catch {
-          // Teilzeile ignorieren
-        }
-      },
-      (err) => {
-        if (err.trim()) {
-          hadError = true
-          onError(err.trim())
-        }
-      },
-    )
-
-    proc.connect("exit", () => {
-      if (!receivedAny && !hadError) {
-        const raw = nonSseLines.join("\n").trim()
-        let msg = "Keine Antwort von Gemini erhalten (API-Key oder Modell prüfen)."
-        if (raw) {
+          const jsonStr = line.slice(5).trim()
+          if (!jsonStr || jsonStr === "[DONE]") return
           try {
-            const parsed = JSON.parse(raw)
-            const apiMsg = parsed?.error?.message ?? parsed?.[0]?.error?.message
-            if (apiMsg) msg = `Gemini Fehler: ${apiMsg}`
-            else msg = raw.slice(0, 300)
+            const data = JSON.parse(jsonStr)
+            if (data?.error?.message) {
+              apiErrorMsg = String(data.error.message)
+              return
+            }
+            const parts = data?.candidates?.[0]?.content?.parts ?? []
+            const text = parts.map((p: any) => p?.text ?? "").join("")
+            if (text) {
+              receivedAny = true
+              onChunk(text)
+            }
           } catch {
-            msg = raw.slice(0, 300)
+            // Teilzeile ignorieren
+          }
+        },
+        (err) => {
+          if (err.trim() && !apiErrorMsg) {
+            apiErrorMsg = err.trim()
+          }
+        },
+      )
+
+      activeProc = proc
+
+      proc.connect("exit", () => {
+        if (cancelled) return
+        if (receivedAny) {
+          onDone()
+          return
+        }
+
+        let msg = apiErrorMsg
+        if (!msg) {
+          const raw = nonSseLines.join("\n").trim()
+          if (raw) {
+            try {
+              const parsed = JSON.parse(raw)
+              msg = parsed?.error?.message ?? parsed?.[0]?.error?.message ?? raw.slice(0, 300)
+            } catch {
+              msg = raw.slice(0, 300)
+            }
           }
         }
-        onError(msg)
-      }
-      onDone()
-    })
-    return { cancel: () => proc.kill() }
+
+        if (idx + 1 < fallbackModels.length && (!msg || shouldRetryWithFallback(msg))) {
+          tryModel(idx + 1)
+          return
+        }
+
+        onError(msg ? `Gemini Fehler (${model}): ${msg}` : "Keine Antwort von Gemini erhalten (API-Key oder Modell prüfen).")
+        onDone()
+      })
+    }
+
+    tryModel(0)
+
+    return {
+      cancel: () => {
+        cancelled = true
+        activeProc?.kill()
+      },
+    }
   }
 
   // --- Ollama Streaming (über WireGuard/LAN zum Proxmox-Host) ---
