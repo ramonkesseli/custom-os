@@ -453,9 +453,8 @@ export default function createLauncher(): LauncherController {
             </box>
 
             <Gtk.ScrolledWindow
-              minContentHeight={80}
-              maxContentHeight={460}
-              propagateNaturalHeight
+              heightRequest={360}
+              vexpand
               kineticScrolling
               hscrollbarPolicy={Gtk.PolicyType.NEVER}
               vscrollbarPolicy={Gtk.PolicyType.AUTOMATIC}
