@@ -2,9 +2,12 @@
 """
 Custom OS — Autonomous Vision-to-Action Agent (Gemini Vision + Hyprland + ydotool/wtype)
 Start/Stop per Toggle-Shortcut (Super + Shift + G). Läuft komplett still im Hintergrund.
+Macht nach JEDER Aktion einen frischen Screenshot, prüft Änderungen und bewertet die neue
+Situation (z. B. nächste Multiple-Choice-Frage am gleichen Ort) komplett neu.
 """
 
 import base64
+import hashlib
 import json
 import os
 import signal
@@ -23,7 +26,7 @@ AGENT_CFG_FILE = os.path.expanduser("~/.config/custom-os/agent.json")
 DEFAULT_AGENT_CFG = {
     "mode": "fullscreen",      # "fullscreen" oder "region"
     "model": "gemini-3.5-flash",
-    "maxSteps": 10,
+    "maxSteps": 25,
     "stepDelayMs": 800,
     "autoSubmit": False,
     "customPrompt": "",
@@ -69,20 +72,21 @@ def check_toggle_running() -> bool:
     return False
 
 
-def get_focused_monitor() -> tuple[int, int, int, int]:
-    """Gibt (x, y, width, height) in logischen Hyprland-Koordinaten zurück."""
+def get_focused_monitor() -> tuple[str | None, int, int, int, int]:
+    """Gibt (monitor_name, x, y, width, height) in logischen Hyprland-Koordinaten zurück."""
     try:
         out = subprocess.check_output(["hyprctl", "monitors", "-j"], text=True)
         monitors = json.loads(out)
         mon = next((m for m in monitors if m.get("focused")), monitors[0])
+        name = mon.get("name")
         scale = float(mon.get("scale") or 1.0)
         x = int(mon.get("x", 0))
         y = int(mon.get("y", 0))
         w = int(round(float(mon.get("width", 1920)) / scale))
         h = int(round(float(mon.get("height", 1080)) / scale))
-        return x, y, w, h
+        return name, x, y, w, h
     except Exception:
-        return 0, 0, 1920, 1080
+        return None, 0, 0, 1920, 1080
 
 
 def select_region() -> tuple[int, int, int, int] | None:
@@ -96,19 +100,24 @@ def select_region() -> tuple[int, int, int, int] | None:
     return None
 
 
-def capture_screen(region: tuple[int, int, int, int] | None) -> tuple[str, int, int, int, int]:
-    """Macht Screenshot (ganzer Screen oder Bereich) und liefert (base64_png, x, y, w, h)."""
+def capture_screen(region: tuple[int, int, int, int] | None) -> tuple[str, str, int, int, int, int]:
+    """Macht frischen Screenshot (fokussierter Monitor oder Bereich) -> (base64_png, sha256, x, y, w, h)."""
     if region:
         rx, ry, rw, rh = region
         subprocess.run(["grim", "-g", f"{rx},{ry} {rw}x{rh}", SHOT_FILE], check=True)
         ox, oy, ow, oh = rx, ry, rw, rh
     else:
-        ox, oy, ow, oh = get_focused_monitor()
-        subprocess.run(["grim", SHOT_FILE], check=True)
+        mon_name, ox, oy, ow, oh = get_focused_monitor()
+        if mon_name:
+            subprocess.run(["grim", "-o", mon_name, SHOT_FILE], check=True)
+        else:
+            subprocess.run(["grim", SHOT_FILE], check=True)
 
     with open(SHOT_FILE, "rb") as f:
-        b64 = base64.b64encode(f.read()).decode("ascii")
-    return b64, ox, oy, ow, oh
+        raw = f.read()
+    digest = hashlib.sha256(raw).hexdigest()
+    b64 = base64.b64encode(raw).decode("ascii")
+    return b64, digest, ox, oy, ow, oh
 
 
 def get_cursor_pos() -> tuple[int, int] | None:
@@ -122,18 +131,16 @@ def get_cursor_pos() -> tuple[int, int] | None:
 
 def move_cursor(abs_x: int, abs_y: int) -> None:
     """Bewegt den Cursor zuverlässig an (abs_x, abs_y) — selbstkalibrierend über hyprctl cursorpos + ydotool."""
-    # 1. Versuch: direkter Hyprland-Dispatch (falls unterstützt)
     for cmd in (
         ["hyprctl", "dispatch", f"hl.dsp.movecursor({{ x = {abs_x}, y = {abs_y} }})"],
         ["hyprctl", "dispatch", "movecursor", str(abs_x), str(abs_y)],
     ):
         subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         pos = get_cursor_pos()
-        if pos and abs(pos[0] - abs_x) <= 6 and abs(pos[1] - abs_y) <= 6:
+        if pos and abs(pos[0] - abs_x) <= 4 and abs(pos[1] - abs_y) <= 4:
             return
 
-    # 2. Zuverlässiger Fallback: relative ydotool-Bewegung mit cursorpos-Feedback (100% präzise)
-    for _ in range(6):
+    for _ in range(10):
         pos = get_cursor_pos()
         if not pos:
             subprocess.run(
@@ -144,11 +151,10 @@ def move_cursor(abs_x: int, abs_y: int) -> None:
             return
         dx = abs_x - pos[0]
         dy = abs_y - pos[1]
-        if abs(dx) <= 4 and abs(dy) <= 4:
+        if abs(dx) <= 3 and abs(dy) <= 3:
             return
-        # Gedämpfter Schritt, damit Mausbeschleunigung nicht überschiesst
-        step_x = int(round(dx * 0.75)) if abs(dx) > 20 else dx
-        step_y = int(round(dy * 0.75)) if abs(dy) > 20 else dy
+        step_x = int(round(dx * 0.72)) if abs(dx) > 16 else dx
+        step_y = int(round(dy * 0.72)) if abs(dy) > 16 else dy
         subprocess.run(
             ["ydotool", "mousemove", "--", str(step_x), str(step_y)],
             stdout=subprocess.DEVNULL,
@@ -169,12 +175,21 @@ def move_and_click(abs_x: int, abs_y: int, double: bool = False) -> None:
 def drag_mouse(x1: int, y1: int, x2: int, y2: int) -> None:
     move_cursor(x1, y1)
     time.sleep(0.08)
-    # Linke Maustaste gedrückt halten (0x40 = down), ziehen, loslassen (0x80 = up)
     subprocess.run(["ydotool", "click", "0x40"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(0.08)
     move_cursor(x2, y2)
     time.sleep(0.08)
     subprocess.run(["ydotool", "click", "0x80"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def scroll_mouse(direction: str = "down", amount: int = 4) -> None:
+    amt = max(1, min(15, int(amount)))
+    dy = -amt if direction.lower() == "down" else amt
+    subprocess.run(
+        ["ydotool", "mousemove", "--wheel", "--", "0", str(dy)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
 
 
 def type_text(text: str, press_enter: bool = False) -> None:
@@ -201,6 +216,8 @@ def press_key(key_name: str) -> None:
         "up": "Up",
         "left": "Left",
         "right": "Right",
+        "pagedown": "Page_Down",
+        "pageup": "Page_Up",
     }
     mapped = key_map.get(key_name.lower(), key_name)
     if shutil.which("wtype"):
@@ -210,7 +227,10 @@ def press_key(key_name: str) -> None:
 def ask_gemini_next_action(
     api_key: str,
     model: str,
-    image_b64: str,
+    current_b64: str,
+    prev_b64: str | None,
+    screen_changed: bool,
+    cursor_norm: tuple[int, int] | None,
     step: int,
     max_steps: int,
     history_log: list[str],
@@ -218,31 +238,70 @@ def ask_gemini_next_action(
     custom_prompt: str,
 ) -> dict:
     submit_rule = (
-        "Du darfst am Ende auch auf 'Absenden' / 'Prüfen' / 'Weiter' klicken, wenn alle Felder gelöst sind."
+        "Du darfst bei mehrteiligen Quizzen auf 'Weiter'/'Nächste Frage'/'Prüfen' klicken UND am Ende auf 'Absenden'/'Abgeben'."
         if auto_submit
-        else "Klicke NICHT auf 'Absenden' / 'Submit' / 'Abgeben' — gib stattdessen action='done' zurück, sobald alle Antworten eingetragen bzw. ausgewählt sind."
+        else "Bei mehrteiligen Aufgaben/Quizzen darfst du auf 'Weiter' / 'Nächste Frage' klicken, um zur nächsten Frage zu kommen. Klicke aber NICHT auf ein endgültiges 'Test abgeben' / 'Submit' / 'Absenden' am allerletzten Ende — gib dann action='done' zurück."
     )
     extra = f"\nZusatzanweisung vom Nutzer: {custom_prompt}" if custom_prompt.strip() else ""
     hist_txt = "\n".join(f"- {h}" for h in history_log[-6:]) if history_log else "(noch keine)"
+    cursor_txt = f"({cursor_norm[0]}, {cursor_norm[1]})" if cursor_norm else "unbekannt"
+
+    if prev_b64 is None:
+        state_hint = "Erster Screenshot dieses Durchlaufs."
+    elif screen_changed:
+        state_hint = (
+            "WICHTIG: Der Bildschirm hat sich seit dem letzten Klick VERÄNDERT! "
+            "Vergleiche das VORHERIGE Bild mit dem AKTUELLEN Bild: Es könnte jetzt eine NEUE Frage oder neue Antwortmöglichkeiten "
+            "an derselben Stelle stehen. Lies den AKTUELLEN Screenshot komplett neu und berechne frische Koordinaten NUR aus dem AKTUELLEN Bild!"
+        )
+    else:
+        state_hint = (
+            "HINWEIS: Der Bildschirm ist seit dem letzten Schritt UNVERÄNDERT geblieben. "
+            "Entweder hat der letzte Klick nicht getroffen (prüfe die Koordinaten genau!), "
+            "oder es muss jetzt ein 'Weiter'/'Prüfen'-Button geklickt, gescrollt oder ein anderes Feld bearbeitet werden. "
+            "Klicke NICHT blind nochmal auf exakt dieselbe wirkungslose Stelle."
+        )
 
     system_prompt = (
-        "Du bist ein präziser Desktop-UI-Automatisierungs-Agent. Du siehst einen Screenshot einer Aufgabe/Anwendung "
-        "und gibst GENAU EIN JSON-Objekt für den nächsten Schritt zurück (kein Markdown, kein Text ausserhalb des JSON).\n"
-        "Koordinaten x und y sind IMMER normiert von 0 bis 1000 (0,0 = oben links im gezeigten Bild; 1000,1000 = unten rechts).\n"
-        "Erlaubte Aktionen:\n"
-        '1. {"action": "move", "x": 420, "y": 310, "reason": "kurz"}\n'
-        '2. {"action": "click", "x": 420, "y": 310, "reason": "kurz"}\n'
-        '3. {"action": "double_click", "x": 420, "y": 310, "reason": "kurz"}\n'
-        '4. {"action": "drag", "x1": 200, "y1": 300, "x2": 600, "y2": 300, "reason": "kurz"}\n'
-        '5. {"action": "click_and_type", "x": 420, "y": 310, "text": "Antwort", "enter": false, "reason": "kurz"}\n'
-        '6. {"action": "type", "text": "Antwort", "enter": false, "reason": "kurz"}\n'
-        '7. {"action": "key", "key": "Return|Tab|BackSpace", "reason": "kurz"}\n'
-        '8. {"action": "done", "summary": "Was erledigt wurde"}\n'
-        f"Regeln:\n- {submit_rule}\n"
-        "- Wenn ein Eingabefeld befüllt werden muss, nutze bevorzugt 'click_and_type' mit exakter Mitte des Feldes.\n"
+        "Du bist ein hochpräziser visueller Desktop-Aufgaben-Agent.\n"
+        "Du bekommst nach JEDER einzelnen Aktion einen brandneuen Screenshot und entscheidest genau den NÄCHSTEN Schritt.\n"
+        "Antworte AUSSCHLIESSLICH mit einem gültigen JSON-Objekt (kein Markdown, kein Text davor/danach).\n"
+        "Koordinaten x und y sind IMMER normiert von 0 bis 1000 relativ zum AKTUELLEN Screenshot (0,0 = oben links; 1000,1000 = unten rechts).\n\n"
+        "Pflichtfelder in jedem JSON:\n"
+        '- "observation": Kurze Beschreibung, was JETZT gerade auf dem AKTUELLEN Bild zu sehen ist (z. B. aktuelle Frage + sichtbare Optionen).\n'
+        '- "reasoning": Warum genau diese Antwort / Aktion auf dem AKTUELLEN Bild richtig ist (bei Multiple Choice: erst inhaltlich lösen, dann genaue Position der richtigen Option im AKTUELLEN Bild ablesen).\n'
+        '- "action": Eine der folgenden Aktionen:\n'
+        '  1. {"observation":"...","reasoning":"...","action":"click","x":420,"y":310}\n'
+        '  2. {"observation":"...","reasoning":"...","action":"double_click","x":420,"y":310}\n'
+        '  3. {"observation":"...","reasoning":"...","action":"click_and_type","x":420,"y":310,"text":"Antwort","enter":false}\n'
+        '  4. {"observation":"...","reasoning":"...","action":"type","text":"Antwort","enter":false}\n'
+        '  5. {"observation":"...","reasoning":"...","action":"key","key":"Return|Tab|BackSpace"}\n'
+        '  6. {"observation":"...","reasoning":"...","action":"move","x":420,"y":310}\n'
+        '  7. {"observation":"...","reasoning":"...","action":"drag","x1":200,"y1":300,"x2":600,"y2":300}\n'
+        '  8. {"observation":"...","reasoning":"...","action":"scroll","direction":"down|up","amount":5}\n'
+        '  9. {"observation":"...","reasoning":"...","action":"wait","seconds":1}\n'
+        ' 10. {"observation":"...","reasoning":"...","action":"done","summary":"Kurz was gelöst wurde"}\n\n'
+        "Wichtige Regeln:\n"
+        f"- {submit_rule}\n"
+        "- Betrachte JEDEN neuen Screenshot frisch! Bei Multiple-Choice-Fragen, die nacheinander am gleichen Platz erscheinen, "
+        "wähle NICHT aus Gewohnheit die alte Position, sondern lies die NEUE Frage & ALLE neuen Antwort-Optionen im AKTUELLEN Bild und klicke genau auf die Mitte der NEUEN richtigen Antwort!\n"
+        "- Wenn eine Aufgabe bereits komplett gelöst / ausgewertet ist (z. B. Ergebnis-Screen, alle Fragen beantwortet), gib action='done' zurück.\n"
+        "- Für Textfelder nutze bevorzugt 'click_and_type' mit exakter Mitte des Eingabefelds.\n"
         "- Wenn du ein CAPTCHA, Login-Passwort oder eine Zahlung siehst, brich sofort mit action='done' ab.\n"
-        f"- Schritt {step} von {max_steps}. Bisherige Schritte:\n{hist_txt}{extra}"
+        f"- Schritt {step} von {max_steps}. Aktuelle Mausposition im Bild: {cursor_txt}.\n"
+        f"- {state_hint}\n"
+        f"- Bisherige Schritte:\n{hist_txt}{extra}"
     )
+
+    parts: list[dict] = []
+    if prev_b64 is not None:
+        parts.append({"text": "BILD 1 (VORHERIGER Zustand vor deiner letzten Aktion — nur zum Vergleich):"})
+        parts.append({"inline_data": {"mime_type": "image/png", "data": prev_b64}})
+        parts.append({"text": "BILD 2 (AKTUELLER NEUER Zustand JETZT — lies NUR dieses Bild für deine nächste Aktion und Koordinaten!):"})
+        parts.append({"inline_data": {"mime_type": "image/png", "data": current_b64}})
+    else:
+        parts.append({"text": "AKTUELLER Screenshot JETZT — analysiere die Aufgabe und gib den ersten JSON-Schritt zurück:"})
+        parts.append({"inline_data": {"mime_type": "image/png", "data": current_b64}})
 
     payload = json.dumps({
         "system_instruction": {"parts": [{"text": system_prompt}]},
@@ -250,15 +309,7 @@ def ask_gemini_next_action(
             "temperature": 0.1,
             "responseMimeType": "application/json",
         },
-        "contents": [
-            {
-                "role": "user",
-                "parts": [
-                    {"inline_data": {"mime_type": "image/png", "data": image_b64}},
-                    {"text": "Analysiere den aktuellen Bildschirm und gib den nächsten JSON-Schritt zurück."},
-                ],
-            }
-        ],
+        "contents": [{"role": "user", "parts": parts}],
     }).encode("utf-8")
 
     models = []
@@ -271,7 +322,7 @@ def ask_gemini_next_action(
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={api_key}"
         req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
         try:
-            with urllib.request.urlopen(req, timeout=25) as resp:
+            with urllib.request.urlopen(req, timeout=30) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 txt = data["candidates"][0]["content"]["parts"][0]["text"].strip()
                 if txt.startswith("```"):
@@ -304,8 +355,8 @@ def main() -> None:
     acfg = load_json(AGENT_CFG_FILE, DEFAULT_AGENT_CFG)
     mode = acfg.get("mode", "fullscreen")
     model = acfg.get("model", "gemini-3.5-flash")
-    max_steps = max(1, min(25, int(acfg.get("maxSteps", 10))))
-    delay_sec = max(0.2, int(acfg.get("stepDelayMs", 800)) / 1000.0)
+    max_steps = max(1, min(60, int(acfg.get("maxSteps", 25))))
+    delay_sec = max(0.3, int(acfg.get("stepDelayMs", 800)) / 1000.0)
     auto_submit = bool(acfg.get("autoSubmit", False))
     custom_prompt = str(acfg.get("customPrompt", ""))
 
@@ -327,22 +378,41 @@ def main() -> None:
     signal.signal(signal.SIGTERM, handle_sig)
     signal.signal(signal.SIGINT, handle_sig)
 
-    notify("Auto-Agent gestartet", "Arbeitet im Hintergrund · Super + Shift + G zum Stoppen")
+    notify("Auto-Agent gestartet", "Prüft nach jedem Schritt neu · Super + Shift + G zum Stoppen")
     history_log: list[str] = []
+    prev_b64: str | None = None
+    prev_hash: str | None = None
 
     try:
         for step in range(1, max_steps + 1):
             if stop_requested:
                 break
 
-            b64, ox, oy, ow, oh = capture_screen(region)
+            # Frischen Screenshot aufnehmen; falls direkt nach Aktion noch identisch (Seiten-Animation), kurz nachwarten & erneut aufnehmen
+            b64, digest, ox, oy, ow, oh = capture_screen(region)
+            if prev_hash is not None and digest == prev_hash and not stop_requested:
+                time.sleep(0.55)
+                b64, digest, ox, oy, ow, oh = capture_screen(region)
+
             if stop_requested:
                 break
+
+            screen_changed = (prev_hash is None) or (digest != prev_hash)
+
+            cur_pos = get_cursor_pos()
+            cursor_norm = None
+            if cur_pos and ow > 0 and oh > 0:
+                cx = max(0, min(1000, int(round(((cur_pos[0] - ox) / float(ow)) * 1000.0))))
+                cy = max(0, min(1000, int(round(((cur_pos[1] - oy) / float(oh)) * 1000.0))))
+                cursor_norm = (cx, cy)
 
             action_obj = ask_gemini_next_action(
                 api_key=api_key,
                 model=model,
-                image_b64=b64,
+                current_b64=b64,
+                prev_b64=prev_b64,
+                screen_changed=screen_changed,
+                cursor_norm=cursor_norm,
                 step=step,
                 max_steps=max_steps,
                 history_log=history_log,
@@ -350,20 +420,36 @@ def main() -> None:
                 custom_prompt=custom_prompt,
             )
 
+            # Aktuellen Screenshot als Vorher-Referenz für den nächsten Schritt sichern
+            prev_b64 = b64
+            prev_hash = digest
+
             act = str(action_obj.get("action", "done")).lower()
-            reason = str(action_obj.get("reason", action_obj.get("summary", ""))).strip()
+            obs = str(action_obj.get("observation", "")).strip()
+            reason = str(action_obj.get("reasoning", action_obj.get("reason", action_obj.get("summary", "")))).strip()
 
             if act == "done":
                 notify("Auto-Agent fertig", reason or f"Nach {step - 1} Schritten abgeschlossen.")
                 break
 
-            if act == "move":
+            if act == "wait":
+                wait_s = max(0.3, min(3.0, float(action_obj.get("seconds", 1.0))))
+                history_log.append(f"Schritt {step}: wait {wait_s}s ({reason[:80]})")
+                time.sleep(wait_s)
+                continue
+
+            if act == "scroll":
+                direction = str(action_obj.get("direction", "down"))
+                amount = int(action_obj.get("amount", 5))
+                scroll_mouse(direction, amount)
+                history_log.append(f"Schritt {step}: scroll {direction} ({reason[:80]})")
+            elif act == "move":
                 nx = max(0, min(1000, float(action_obj.get("x", 500))))
                 ny = max(0, min(1000, float(action_obj.get("y", 500))))
                 px = int(round(ox + (nx / 1000.0) * ow))
                 py = int(round(oy + (ny / 1000.0) * oh))
                 move_cursor(px, py)
-                history_log.append(f"move ({int(nx)},{int(ny)}): {reason}")
+                history_log.append(f"Schritt {step}: move ({int(nx)},{int(ny)}) | {obs[:60]} -> {reason[:70]}")
             elif act == "drag":
                 nx1 = max(0, min(1000, float(action_obj.get("x1", 500))))
                 ny1 = max(0, min(1000, float(action_obj.get("y1", 500))))
@@ -374,7 +460,7 @@ def main() -> None:
                 px2 = int(round(ox + (nx2 / 1000.0) * ow))
                 py2 = int(round(oy + (ny2 / 1000.0) * oh))
                 drag_mouse(px1, py1, px2, py2)
-                history_log.append(f"drag ({int(nx1)},{int(ny1)}->{int(nx2)},{int(ny2)}): {reason}")
+                history_log.append(f"Schritt {step}: drag ({int(nx1)},{int(ny1)}->{int(nx2)},{int(ny2)}) | {reason[:70]}")
             elif act in ("click", "double_click", "click_and_type"):
                 nx = max(0, min(1000, float(action_obj.get("x", 500))))
                 ny = max(0, min(1000, float(action_obj.get("y", 500))))
@@ -384,13 +470,13 @@ def main() -> None:
                 if act == "click_and_type":
                     time.sleep(0.12)
                     type_text(str(action_obj.get("text", "")), bool(action_obj.get("enter", False)))
-                history_log.append(f"{act} ({int(nx)},{int(ny)}): {reason}")
+                history_log.append(f"Schritt {step}: {act} ({int(nx)},{int(ny)}) | {obs[:60]} -> {reason[:70]}")
             elif act == "type":
                 type_text(str(action_obj.get("text", "")), bool(action_obj.get("enter", False)))
-                history_log.append(f"type: {reason}")
+                history_log.append(f"Schritt {step}: type | {reason[:80]}")
             elif act == "key":
                 press_key(str(action_obj.get("key", "Return")))
-                history_log.append(f"key {action_obj.get('key')}: {reason}")
+                history_log.append(f"Schritt {step}: key {action_obj.get('key')} | {reason[:80]}")
             else:
                 break
 

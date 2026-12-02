@@ -64,7 +64,7 @@ interface AgentConfig {
 const DEFAULT_AGENT_CFG: AgentConfig = {
   mode: "fullscreen",
   model: "gemini-3.5-flash",
-  maxSteps: 10,
+  maxSteps: 25,
   stepDelayMs: 800,
   autoSubmit: false,
   customPrompt: "",
@@ -773,7 +773,7 @@ print(json.dumps({
                 {/* Max. Schritte */}
                 <label label="Maximale Schritte pro Start" cssClasses={["card-subtitle"]} halign={Gtk.Align.START} />
                 <box spacing={8} homogeneous>
-                  {[5, 10, 20].map((n) => (
+                  {[10, 25, 50].map((n) => (
                     <button
                       cssClasses={agentCfg((c) => (c.maxSteps === n ? ["pill", "active"] : ["pill"]))}
                       onClicked={() => updateAgentConfig({ maxSteps: n })}
