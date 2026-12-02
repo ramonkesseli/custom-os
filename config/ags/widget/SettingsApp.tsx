@@ -289,12 +289,18 @@ try:
 except Exception:
     pass
 
-# Disk via shutil.disk_usage
+# Disk via shutil.disk_usage (kombiniert / und separate /home-Partition!)
 disk_text, disk_pct = "–", 0
 try:
-    du = shutil.disk_usage("/")
-    disk_pct = round(du.used * 100 / du.total) if du.total else 0
-    disk_text = f"{du.used / (1024**3):.1f} GB / {du.total / (1024**3):.1f} GB ({disk_pct}%)"
+    du_root = shutil.disk_usage("/")
+    total = du_root.total
+    used = du_root.used
+    if os.path.isdir("/home") and os.stat("/home").st_dev != os.stat("/").st_dev:
+        du_home = shutil.disk_usage("/home")
+        total += du_home.total
+        used += du_home.used
+    disk_pct = round(used * 100 / total) if total else 0
+    disk_text = f"{used / (1024**3):.1f} GB / {total / (1024**3):.1f} GB ({disk_pct}%)"
 except Exception:
     pass
 
