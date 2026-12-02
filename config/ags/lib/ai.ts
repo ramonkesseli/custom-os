@@ -60,7 +60,7 @@ export function markdownToPango(text: string): string {
   out = out.replace(/^[\t ]*[-*]\s+/gm, "• ")
 
   // 4. Inline-Code (`...`)
-  out = out.replace(/`([^`\n]+)`/g, "<tt>$1</tt>")
+  out = out.replace(/`([^`\n]+)`/g, '<span font_family="JetBrainsMono Nerd Font" size="small">$1</span>')
 
   // 5. Fett (**...**)
   out = out.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
