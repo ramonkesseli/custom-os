@@ -39,15 +39,17 @@ ln -sf "${REPO_DIR}/scripts/update-manager.sh" "${HOME}/.local/bin/custom-os-upd
 chmod +x "${REPO_DIR}/scripts/set-wallpaper.sh" "${REPO_DIR}/scripts/capture.sh" "${REPO_DIR}/scripts/generate-wallpapers.py" "${REPO_DIR}/scripts/update-manager.sh"
 echo "[Link] ~/.local/bin/custom-os-wallpaper, custom-os-capture, custom-os-wallpapers-init, custom-os-update"
 
-# 'Gemini Chats' als eigene Desktop-App im Launcher registrieren
-mkdir -p "${HOME}/.local/share/applications"
+# 'Gemini Chats' als eigene Desktop-App mit eigenem Material-3 Stern-Icon registrieren
+mkdir -p "${HOME}/.local/share/applications" "${HOME}/.local/share/icons/hicolor/scalable/apps"
+ln -sf "${REPO_DIR}/config/ags/assets/gemini-chats.svg" "${HOME}/.local/share/icons/hicolor/scalable/apps/custom-os-gemini-chats.svg"
 cat > "${HOME}/.local/share/applications/custom-os-chats.desktop" <<'EOF'
 [Desktop Entry]
 Name=Gemini Chats
 Comment=Gespeicherte KI-Chats ansehen und weiterschreiben
 Exec=ags request open-chats
-Icon=accessories-text-editor
+Icon=custom-os-gemini-chats
 Terminal=false
 Type=Application
 Categories=Utility;
 EOF
+command -v gtk-update-icon-cache &>/dev/null && gtk-update-icon-cache -f -t "${HOME}/.local/share/icons/hicolor" >/dev/null 2>&1 || true
