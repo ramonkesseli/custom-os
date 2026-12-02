@@ -133,6 +133,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("ags run ~/.config/ags/app.ts")
     hl.exec_cmd("bash -c 'sleep 1 && ~/.local/bin/custom-os-wallpaper --random'")
     hl.exec_cmd("bash -c 'sleep 4; if [ -x /opt/teams-for-linux/teams-for-linux ]; then /opt/teams-for-linux/teams-for-linux --window.minimized --enable-features=UseOzonePlatform --ozone-platform=wayland; elif command -v teams-for-linux >/dev/null; then teams-for-linux --window.minimized --enable-features=UseOzonePlatform --ozone-platform=wayland; fi'")
+    hl.exec_cmd("bash -c 'command -v ydotoold >/dev/null && ! pgrep -x ydotoold >/dev/null && ydotoold'")
 end)
 
 -- --- Keybindings ---
@@ -162,6 +163,7 @@ hl.bind(mod .. " + P", hl.dsp.exec_cmd('bash -c \'pgrep -x scrcpy && pkill -x sc
 hl.bind(mod .. " + V", hl.dsp.exec_cmd("ags request toggle-launcher-cliphist"))
 hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd("~/.local/bin/custom-os-capture screenshot"))
 hl.bind(mod .. " + SHIFT + A", hl.dsp.exec_cmd("~/.local/bin/custom-os-capture gemini"))
+hl.bind(mod .. " + SHIFT + G", hl.dsp.exec_cmd("~/.local/bin/custom-os-agent"))
 hl.bind(mod .. " + SHIFT + R", hl.dsp.exec_cmd("~/.local/bin/custom-os-capture record"))
 
 -- Desktop / Workspace wechseln mit Super + Pfeil links/rechts (begrenzt auf 1–4)

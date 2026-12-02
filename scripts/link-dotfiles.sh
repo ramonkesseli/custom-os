@@ -36,10 +36,11 @@ ln -sf "${REPO_DIR}/scripts/set-wallpaper.sh" "${HOME}/.local/bin/custom-os-wall
 ln -sf "${REPO_DIR}/scripts/capture.sh" "${HOME}/.local/bin/custom-os-capture"
 ln -sf "${REPO_DIR}/scripts/generate-wallpapers.py" "${HOME}/.local/bin/custom-os-wallpapers-init"
 ln -sf "${REPO_DIR}/scripts/update-manager.sh" "${HOME}/.local/bin/custom-os-update"
-chmod +x "${REPO_DIR}/scripts/set-wallpaper.sh" "${REPO_DIR}/scripts/capture.sh" "${REPO_DIR}/scripts/generate-wallpapers.py" "${REPO_DIR}/scripts/update-manager.sh"
-echo "[Link] ~/.local/bin/custom-os-wallpaper, custom-os-capture, custom-os-wallpapers-init, custom-os-update"
+ln -sf "${REPO_DIR}/scripts/auto-agent.py" "${HOME}/.local/bin/custom-os-agent"
+chmod +x "${REPO_DIR}/scripts/set-wallpaper.sh" "${REPO_DIR}/scripts/capture.sh" "${REPO_DIR}/scripts/generate-wallpapers.py" "${REPO_DIR}/scripts/update-manager.sh" "${REPO_DIR}/scripts/auto-agent.py" "${REPO_DIR}/scripts/setup-auto-agent.sh"
+echo "[Link] ~/.local/bin/custom-os-wallpaper, custom-os-capture, custom-os-wallpapers-init, custom-os-update, custom-os-agent"
 
-# 'Gemini Chats' als eigene Desktop-App mit eigenem Material-3 Stern-Icon registrieren
+# 'Gemini Chats' & 'Auto-Agent' als eigene Desktop-Apps im Launcher registrieren
 mkdir -p "${HOME}/.local/share/applications" "${HOME}/.local/share/icons/hicolor/scalable/apps"
 ln -sf "${REPO_DIR}/config/ags/assets/gemini-chats.svg" "${HOME}/.local/share/icons/hicolor/scalable/apps/custom-os-gemini-chats.svg"
 cat > "${HOME}/.local/share/applications/custom-os-chats.desktop" <<'EOF'
@@ -47,6 +48,16 @@ cat > "${HOME}/.local/share/applications/custom-os-chats.desktop" <<'EOF'
 Name=Gemini Chats
 Comment=Gespeicherte KI-Chats ansehen und weiterschreiben
 Exec=ags request open-chats
+Icon=custom-os-gemini-chats
+Terminal=false
+Type=Application
+Categories=Utility;
+EOF
+cat > "${HOME}/.local/share/applications/custom-os-agent.desktop" <<'EOF'
+[Desktop Entry]
+Name=Auto-Agent
+Comment=Einstellungen für den automatischen Aufgaben-Agent (Super + Shift + G)
+Exec=ags request open-agent-settings
 Icon=custom-os-gemini-chats
 Terminal=false
 Type=Application

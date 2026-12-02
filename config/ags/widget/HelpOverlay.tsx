@@ -41,6 +41,7 @@ const SECTIONS: { title: string; items: [string, string][] }[] = [
     items: [
       ["Super + Shift + S", "Screenshot (direkt in Zwischenablage)"],
       ["Super + Shift + A", "Screenshot direkt an Gemini senden"],
+      ["Super + Shift + G", "Auto-Agent starten / stoppen"],
       ["Super + Shift + R", "Bildschirmaufnahme starten / stoppen"],
       ["Super + W", "Zufälliges Wallpaper + Material-3 Theme"],
       ["Super + D", "Fokus- / Deep-Work-Modus"],

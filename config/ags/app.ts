@@ -70,6 +70,10 @@ app.start({
         settingsApp?.toggle("updates")
         res("ok")
         break
+      case "open-agent-settings":
+        settingsApp?.toggle("agent")
+        res("ok")
+        break
       case "osd-volume":
         osd?.showVolume()
         res("ok")

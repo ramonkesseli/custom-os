@@ -3,10 +3,11 @@ import Gio from "gi://Gio"
 import app from "ags/gtk4/app"
 import { Astal, Gdk, Gtk } from "ags/gtk4"
 import { createState, For } from "ags"
+import { readFile, writeFile } from "ags/file"
 import { execAsync } from "ags/process"
 import { toggleWidget, toggleWidgetSide, WidgetKey, widgetsState } from "../lib/widgets"
 
-type SettingsTab = "appearance" | "widgets" | "network" | "display" | "updates" | "system"
+type SettingsTab = "appearance" | "widgets" | "network" | "display" | "agent" | "updates" | "system"
 
 interface WallpaperItem {
   name: string
@@ -51,6 +52,24 @@ interface SysInfoData {
   uptime: string
 }
 
+interface AgentConfig {
+  mode: "fullscreen" | "region"
+  model: string
+  maxSteps: number
+  stepDelayMs: number
+  autoSubmit: boolean
+  customPrompt: string
+}
+
+const DEFAULT_AGENT_CFG: AgentConfig = {
+  mode: "fullscreen",
+  model: "gemini-3.5-flash",
+  maxSteps: 10,
+  stepDelayMs: 800,
+  autoSubmit: false,
+  customPrompt: "",
+}
+
 export interface SettingsController {
   toggle: (tab?: SettingsTab) => void
 }
@@ -60,6 +79,7 @@ const TABS: Array<{ id: SettingsTab; label: string }> = [
   { id: "widgets", label: "󰕮 Desktop-Widgets" },
   { id: "network", label: "󰖩 Netzwerk & BT" },
   { id: "display", label: "󰍹 Anzeige & Akku" },
+  { id: "agent", label: "󰚩 Auto-Agent" },
   { id: "updates", label: "󰚰 Updates & Snapshots" },
   { id: "system", label: "󰒓 System & Info" },
 ]
@@ -110,9 +130,35 @@ export default function createSettingsApp(): SettingsController {
   })
   const [snapshots, setSnapshots] = createState<SnapshotItem[]>([])
   const [bootPending, setBootPending] = createState(false)
+  const [agentCfg, setAgentCfg] = createState<AgentConfig>(DEFAULT_AGENT_CFG)
+  const [agentToolsReady, setAgentToolsReady] = createState(true)
 
   const updateBin = `${GLib.get_home_dir()}/custom-os/scripts/update-manager.sh`
   const bootPendingFile = `${GLib.get_home_dir()}/.cache/custom-os/boot-pending`
+  const agentCfgFile = `${GLib.get_home_dir()}/.config/custom-os/agent.json`
+
+  const loadAgentConfig = () => {
+    try {
+      const parsed = JSON.parse(readFile(agentCfgFile))
+      setAgentCfg({ ...DEFAULT_AGENT_CFG, ...parsed })
+    } catch {
+      setAgentCfg(DEFAULT_AGENT_CFG)
+    }
+    execAsync(["bash", "-c", "command -v ydotool >/dev/null && command -v wtype >/dev/null && echo ok || echo missing"])
+      .then((out) => setAgentToolsReady(out.trim() === "ok"))
+      .catch(() => {})
+  }
+
+  const updateAgentConfig = (patch: Partial<AgentConfig>) => {
+    const next = { ...agentCfg.get(), ...patch }
+    setAgentCfg(next)
+    try {
+      GLib.mkdir_with_parents(`${GLib.get_home_dir()}/.config/custom-os`, 0o755)
+      writeFile(agentCfgFile, JSON.stringify(next, null, 2))
+    } catch {
+      // ignorieren
+    }
+  }
 
   const syncBootPending = () => {
     setBootPending(GLib.file_test(bootPendingFile, GLib.FileTest.EXISTS))
@@ -353,6 +399,7 @@ print(json.dumps({
     loadSnapshots()
     checkUpdates(false)
     syncBootPending()
+    loadAgentConfig()
     setVisible(true)
   }
 
@@ -659,7 +706,113 @@ print(json.dumps({
                 </button>
               </box>
 
-              {/* TAB 5: Updates & Snapshots */}
+              {/* TAB 5: Auto-Agent (Super + Shift + G) */}
+              <box orientation={Gtk.Orientation.VERTICAL} spacing={12} visible={tab((t) => t === "agent")}>
+                <box hexpand>
+                  <label label="Auto-Agent" cssClasses={["card-title"]} hexpand halign={Gtk.Align.START} />
+                  <label label="Super + Shift + G" cssClasses={["card-subtitle"]} valign={Gtk.Align.CENTER} />
+                </box>
+
+                <label
+                  label="Startet & stoppt lautlos im Hintergrund per Super + Shift + G (klickt & tippt automatisch ohne Popup-Fenster)."
+                  cssClasses={["card-subtitle"]}
+                  halign={Gtk.Align.START}
+                  wrap
+                />
+
+                {/* 1-Klick Setup falls ydotool / wtype noch fehlen */}
+                <button
+                  visible={agentToolsReady((r) => !r)}
+                  cssClasses={["pill", "active"]}
+                  onClicked={() => {
+                    setVisible(false)
+                    execAsync([
+                      "bash",
+                      "-c",
+                      `nohup ghostty -e bash -c 'cd "$HOME/custom-os" && ./scripts/setup-auto-agent.sh; echo ""; read -p "Enter zum Schliessen..."' >/dev/null 2>&1 &`,
+                    ]).catch(() => {})
+                  }}
+                >
+                  <label label="󰐊 Tools installieren (ydotool & wtype — 1x nötig)" />
+                </button>
+
+                {/* Aufnahme-Modus */}
+                <label label="Aufnahme-Modus" cssClasses={["card-subtitle"]} halign={Gtk.Align.START} />
+                <box spacing={8} homogeneous>
+                  <button
+                    cssClasses={agentCfg((c) => (c.mode === "fullscreen" ? ["pill", "active"] : ["pill"]))}
+                    onClicked={() => updateAgentConfig({ mode: "fullscreen" })}
+                  >
+                    <label label="Ganzer Bildschirm" />
+                  </button>
+                  <button
+                    cssClasses={agentCfg((c) => (c.mode === "region" ? ["pill", "active"] : ["pill"]))}
+                    onClicked={() => updateAgentConfig({ mode: "region" })}
+                  >
+                    <label label="Eigener Bereich" />
+                  </button>
+                </box>
+
+                {/* Modell */}
+                <label label="KI-Modell" cssClasses={["card-subtitle"]} halign={Gtk.Align.START} />
+                <box spacing={8} homogeneous>
+                  <button
+                    cssClasses={agentCfg((c) => (c.model === "gemini-3.5-flash-lite" ? ["pill", "active"] : ["pill"]))}
+                    onClicked={() => updateAgentConfig({ model: "gemini-3.5-flash-lite" })}
+                  >
+                    <label label="Flash-Lite (günstig)" />
+                  </button>
+                  <button
+                    cssClasses={agentCfg((c) => (c.model === "gemini-3.5-flash" ? ["pill", "active"] : ["pill"]))}
+                    onClicked={() => updateAgentConfig({ model: "gemini-3.5-flash" })}
+                  >
+                    <label label="Flash (genauer)" />
+                  </button>
+                </box>
+
+                {/* Max. Schritte */}
+                <label label="Maximale Schritte pro Start" cssClasses={["card-subtitle"]} halign={Gtk.Align.START} />
+                <box spacing={8} homogeneous>
+                  {[5, 10, 20].map((n) => (
+                    <button
+                      cssClasses={agentCfg((c) => (c.maxSteps === n ? ["pill", "active"] : ["pill"]))}
+                      onClicked={() => updateAgentConfig({ maxSteps: n })}
+                    >
+                      <label label={`${n} Schritte`} />
+                    </button>
+                  ))}
+                </box>
+
+                {/* Tempo */}
+                <label label="Pause zwischen Schritten" cssClasses={["card-subtitle"]} halign={Gtk.Align.START} />
+                <box spacing={8} homogeneous>
+                  {[
+                    { ms: 400, label: "Schnell (0.4s)" },
+                    { ms: 800, label: "Normal (0.8s)" },
+                    { ms: 1500, label: "Langsam (1.5s)" },
+                  ].map((opt) => (
+                    <button
+                      cssClasses={agentCfg((c) => (c.stepDelayMs === opt.ms ? ["pill", "active"] : ["pill"]))}
+                      onClicked={() => updateAgentConfig({ stepDelayMs: opt.ms })}
+                    >
+                      <label label={opt.label} />
+                    </button>
+                  ))}
+                </box>
+
+                {/* Automatisch absenden */}
+                <button
+                  cssClasses={agentCfg((c) => (c.autoSubmit ? ["pill", "active"] : ["list-row"]))}
+                  onClicked={() => updateAgentConfig({ autoSubmit: !agentCfg.get().autoSubmit })}
+                >
+                  <box hexpand>
+                    <label label="Am Ende automatisch auf Absenden klicken" hexpand halign={Gtk.Align.START} />
+                    <label label={agentCfg((c) => (c.autoSubmit ? "An" : "Aus"))} cssClasses={["card-subtitle"]} />
+                  </box>
+                </button>
+              </box>
+
+              {/* TAB 6: Updates & Snapshots */}
               <box orientation={Gtk.Orientation.VERTICAL} spacing={14} visible={tab((t) => t === "updates")}>
                 {/* Sektion 1: System-Update */}
                 <box orientation={Gtk.Orientation.VERTICAL} spacing={8}>
