@@ -67,11 +67,12 @@ export function streamAiResponse(
       return { cancel: () => {} }
     }
 
-    // Bevorzugt gemini-2.5-flash-lite (kaum Überlastung & sehr schnell) mit automatischem Fallback
+    // Bevorzugt gemini-3.5-flash-lite (kaum Überlastung & extrem schnell) mit automatischem Fallback
+    const legacyDefaults = new Set(["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"])
     const preferred =
-      cfg.geminiModel && cfg.geminiModel !== "gemini-2.5-flash" ? cfg.geminiModel : "gemini-2.5-flash-lite"
+      cfg.geminiModel && !legacyDefaults.has(cfg.geminiModel) ? cfg.geminiModel : "gemini-3.5-flash-lite"
     const fallbackModels = Array.from(
-      new Set([preferred, "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-2.5-flash"]),
+      new Set([preferred, "gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash"]),
     )
 
     const payload = JSON.stringify({
@@ -97,6 +98,9 @@ export function streamAiResponse(
         low.includes("high demand") ||
         low.includes("overloaded") ||
         low.includes("unavailable") ||
+        low.includes("no longer available") ||
+        low.includes("deprecated") ||
+        low.includes("not supported") ||
         low.includes("resource_exhausted") ||
         low.includes("quota") ||
         low.includes("rate limit") ||
