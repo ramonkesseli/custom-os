@@ -60,6 +60,7 @@ interface AgentConfig {
   stepDelayMs: number
   autoSubmit: boolean
   customPrompt: string
+  taskFile: string
 }
 
 const DEFAULT_AGENT_CFG: AgentConfig = {
@@ -70,6 +71,7 @@ const DEFAULT_AGENT_CFG: AgentConfig = {
   stepDelayMs: 800,
   autoSubmit: false,
   customPrompt: "",
+  taskFile: "",
 }
 
 export interface SettingsController {
@@ -801,10 +803,68 @@ print(json.dumps({
                     </button>
                   </box>
 
+                  {/* Aufgaben-Dokument (.docx / .pdf / .png) direkt anhängen */}
+                  <box hexpand spacing={6}>
+                    <button
+                      hexpand
+                      cssClasses={agentCfg((c) => (c.taskFile ? ["pill", "active"] : ["list-row"]))}
+                      tooltipText="Word (.docx), PDF oder Topologie-Bild anhängen (Agent liest Text & Bilder automatisch aus)"
+                      onClicked={() => {
+                        const dialog = new Gtk.FileDialog({ title: "Aufgaben-Dokument oder Bild wählen" })
+                        const filter = new Gtk.FileFilter()
+                        filter.set_name("Dokumente & Bilder (.docx, .pdf, .png, .jpg)")
+                        filter.add_pattern("*.docx")
+                        filter.add_pattern("*.pdf")
+                        filter.add_pattern("*.png")
+                        filter.add_pattern("*.jpg")
+                        filter.add_pattern("*.jpeg")
+                        filter.add_pattern("*.webp")
+                        filter.add_pattern("*.txt")
+                        const filters = new Gio.ListStore({ item_type: Gtk.FileFilter.$gtype })
+                        filters.append(filter)
+                        dialog.set_filters(filters)
+                        const dlDir = Gio.File.new_for_path(`${GLib.get_home_dir()}/Downloads`)
+                        if (dlDir.query_exists(null)) dialog.set_initial_folder(dlDir)
+                        dialog.open(null, null, (_d, res) => {
+                          try {
+                            const file = dialog.open_finish(res)
+                            const path = file?.get_path()
+                            if (path) {
+                              updateAgentConfig({ taskFile: path })
+                              setStatusMsg(`✓ Dokument angehängt: ${path.split("/").pop()}`)
+                            }
+                          } catch {
+                            // abgebrochen
+                          }
+                        })
+                      }}
+                    >
+                      <label
+                        label={agentCfg((c) =>
+                          c.taskFile
+                            ? `📎 ${c.taskFile.split("/").pop()}`
+                            : "📎 Aufgaben-Dokument / Bild anhängen (.docx, .pdf, .png)",
+                        )}
+                        halign={Gtk.Align.START}
+                      />
+                    </button>
+                    <button
+                      visible={agentCfg((c) => Boolean(c.taskFile))}
+                      cssClasses={["copy-btn"]}
+                      tooltipText="Dokument entfernen"
+                      onClicked={() => {
+                        updateAgentConfig({ taskFile: "" })
+                        setStatusMsg("Dokument entfernt")
+                      }}
+                    >
+                      <label label="✕" />
+                    </button>
+                  </box>
+
                   {/* Aufgabenstellung / Prompt für den Agent */}
                   <box hexpand spacing={6}>
                     <label
-                      label="Aufgabe / Anleitung für den Agent"
+                      label="Zusatz-Notiz / Aufgabe (optional)"
                       cssClasses={["card-subtitle"]}
                       hexpand
                       halign={Gtk.Align.START}

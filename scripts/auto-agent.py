@@ -18,6 +18,8 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import xml.etree.ElementTree as ET
+import zipfile
 
 PID_FILE = "/tmp/custom-os-agent.pid"
 SHOT_FILE = "/tmp/custom-os-agent-shot.png"
@@ -32,6 +34,7 @@ DEFAULT_AGENT_CFG = {
     "stepDelayMs": 800,
     "autoSubmit": False,
     "customPrompt": "",
+    "taskFile": "",
 }
 
 
@@ -53,6 +56,67 @@ def load_json(path: str, default: dict) -> dict:
     except Exception:
         pass
     return dict(default)
+
+
+def load_task_file(path: str) -> tuple[str, list[tuple[str, str]]]:
+    """Liest Text und eingebettete Bilder (z. B. Topologie-Pläne) aus .docx, .pdf, .txt oder Bilddateien."""
+    if not path or not os.path.isfile(path):
+        return "", []
+
+    ext = os.path.splitext(path)[1].lower()
+    text_out = ""
+    images_out: list[tuple[str, str]] = []  # [(mime, base64)]
+
+    try:
+        if ext in (".png", ".jpg", ".jpeg", ".webp"):
+            mime = "image/png" if ext == ".png" else ("image/webp" if ext == ".webp" else "image/jpeg")
+            with open(path, "rb") as f:
+                images_out.append((mime, base64.b64encode(f.read()).decode("ascii")))
+        elif ext == ".docx":
+            with zipfile.ZipFile(path) as z:
+                if "word/document.xml" in z.namelist():
+                    root = ET.fromstring(z.read("word/document.xml"))
+                    lines = []
+                    for p in root.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}p"):
+                        txt = "".join(t.text or "" for t in p.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t"))
+                        if txt.strip():
+                            lines.append(txt.strip())
+                    text_out = "\n".join(lines)[:6000]
+
+                media = [
+                    n for n in z.namelist()
+                    if n.startswith("word/media/") and os.path.splitext(n)[1].lower() in (".png", ".jpg", ".jpeg", ".webp")
+                ]
+                # Nach Dateigrösse absteigend sortieren (Topologie-Diagramme zuerst, max. 4 Bilder)
+                media.sort(key=lambda n: z.getinfo(n).file_size, reverse=True)
+                for m in media[:4]:
+                    raw = z.read(m)
+                    m_ext = os.path.splitext(m)[1].lower()
+                    mime = "image/png" if m_ext == ".png" else ("image/webp" if m_ext == ".webp" else "image/jpeg")
+                    images_out.append((mime, base64.b64encode(raw).decode("ascii")))
+        elif ext == ".pdf":
+            if shutil.which("pdftotext"):
+                text_out = subprocess.check_output(["pdftotext", path, "-"], text=True, stderr=subprocess.DEVNULL)[:6000]
+            if shutil.which("pdftoppm"):
+                tmp_prefix = "/tmp/custom-os-agent-pdf"
+                subprocess.run(
+                    ["pdftoppm", "-png", "-r", "120", "-f", "1", "-l", "4", path, tmp_prefix],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                for i in range(1, 5):
+                    for cand in (f"{tmp_prefix}-{i}.png", f"{tmp_prefix}-0{i}.png"):
+                        if os.path.isfile(cand):
+                            with open(cand, "rb") as f:
+                                images_out.append(("image/png", base64.b64encode(f.read()).decode("ascii")))
+                            os.remove(cand)
+        else:
+            with open(path, "r", encoding="utf-8", errors="replace") as f:
+                text_out = f.read()[:6000]
+    except Exception:
+        pass
+
+    return text_out, images_out
 
 
 def check_toggle_running() -> bool:
@@ -281,6 +345,7 @@ def ask_gemini_next_action(
     profile: str,
     current_b64: str,
     prev_b64: str | None,
+    task_images: list[tuple[str, str]],
     screen_changed: bool,
     cursor_norm: tuple[int, int] | None,
     step: int,
@@ -309,21 +374,21 @@ def ask_gemini_next_action(
         task_block = (
             f"AUFGABE DES NUTZERS (Cisco Packet Tracer):\n{custom_prompt.strip()}\n"
             if custom_prompt.strip()
-            else "AUFGABE: Analysiere die sichtbare Cisco Packet Tracer Aufgabe (z. B. im Activity/Instructions-Fenster oder auf der Arbeitsfläche) und baue bzw. konfiguriere das Netzwerk vollständig."
+            else "AUFGABE: Analysiere die sichtbare Cisco Packet Tracer Aufgabe (oder die angehängten Referenz-Bilder aus dem Aufgaben-Dokument) und baue bzw. konfiguriere das Netzwerk vollständig."
         )
         role_guide = (
             "Du bist ein Cisco-CCNA-Experte & Packet-Tracer-Automatisierungs-Agent.\n"
-            "Du baust Netzwerke direkt in Cisco Packet Tracer (Geräte platzieren, verkabeln, IP-Konfiguration & Cisco IOS CLI).\n\n"
+            "Du baust Netzwerke direkt in Cisco Packet Tracer (Geräte platzieren, verkabeln, IP-Config & Cisco IOS CLI).\n\n"
             f"{task_block}\n\n"
             "CISCO PACKET TRACER BEDIENUNGS-REGELN:\n"
             "1. GERÄTE PLATZIEREN (unten links):\n"
             "   - Erst Hauptkategorie klicken (z. B. Network Devices / End Devices), dann Unterkategorie (Routers / Switches), "
             "dann das gewünschte Modell (z. B. 2911, 2960-24TT, PC-PT, Server-PT) anklicken, und im nächsten Schritt auf eine freie Stelle "
             "der weissen Arbeitsfläche klicken (click -> click, mit gutem Abstand zueinander!).\n"
+            "   - SERIAL-PORTS (z. B. 0/0/0 oder 0/1/0, rote Kabel) bei 2911-Routern: Router öffnen -> Tab 'Physical' -> "
+            "Power-Schalter ausklicken -> links Modul 'HWIC-2T' wählen -> in freien Slot ziehen (drag) -> Power wieder einschalten.\n"
             "2. VERKABELN:\n"
-            "   - Unten links auf das Blitz-Symbol (Connections) klicken -> dann auf den orangenen Blitz 'Automatically Choose Connection Type' "
-            "(oder das gezielt geforderte Kabel wie Copper Straight-Through / Serial) -> dann Gerät A klicken -> dann Gerät B klicken "
-            "(bei manuellem Kabel im kleinen Port-Menü den gewünschten Port wählen).\n"
+            "   - Unten links auf das Blitz-Symbol (Connections) klicken -> dann auf das passende Kabel (Copper Straight-Through / Cross-Over / Serial DCE / Automatically Choose Connection Type) -> Gerät A klicken -> Port wählen -> Gerät B klicken -> Port wählen.\n"
             "3. PC / SERVER KONFIGURIEREN:\n"
             "   - Auf den PC/Server klicken -> im Popup auf Tab 'Desktop' -> 'IP Configuration' -> Felder mit 'click_and_type' und '\"select_all\": true' "
             "ausfüllen (IPv4 Address, Subnet Mask, Default Gateway, DNS Server) -> Fenster schliessen (X oben rechts oder hotkey ['alt','F4']).\n"
@@ -331,9 +396,9 @@ def ask_gemini_next_action(
             "   - Auf Router/Switch klicken -> im Popup auf Tab 'CLI' klicken -> wenn dort 'Continue with configuration dialog? [yes/no]:' steht, "
             "mit 'type_lines' direkt ['no', '', 'enable', 'configure terminal', ...] senden!\n"
             "   - Nutze 'type_lines' mit (x, y) in das CLI-Fenster, um einen KOMPLETTEN Cisco-IOS-Konfigurationsblock in EINEM Schritt einzutippen "
-            "(z. B. hostname, vlan, interface, ip address, no shutdown, switchport mode access/trunk, ip dhcp pool, ip route / router ospf, end, write memory)!\n"
+            "(z. B. hostname, interface g0/0, ip address ..., no shutdown, router rip / version 2 / no auto-summary / network ..., end, write memory)!\n"
             "   - Danach Popup schliessen (X oder hotkey ['alt','F4']) und weiter zum nächsten Gerät.\n"
-            "5. Wenn alle geforderten Geräte gebaut, verkabelt, konfiguriert (und grüne Link-Dreiecke bzw. vollständige Konfiguration erreicht) sind -> action='done' mit kurzer Zusammenfassung.\n"
+            "5. Wenn alle geforderten Geräte gebaut, verkabelt & konfiguriert sind -> action='done' mit kurzer Zusammenfassung.\n"
         )
     else:
         submit_rule = (
@@ -355,9 +420,9 @@ def ask_gemini_next_action(
     system_prompt = (
         f"{role_guide}\n"
         "Antworte AUSSCHLIESSLICH mit einem gültigen JSON-Objekt (kein Markdown, kein Text davor/danach).\n"
-        "Koordinaten x und y sind IMMER normiert von 0 bis 1000 relativ zum AKTUELLEN Screenshot (0,0 = oben links; 1000,1000 = unten rechts).\n\n"
+        "Koordinaten x und y sind IMMER normiert von 0 bis 1000 relativ zum AKTUELLEN DESKTOP-SCREENSHOT (NICHT zu Referenzbildern!).\n\n"
         "Pflichtfelder in jedem JSON:\n"
-        '- "observation": Kurze Beschreibung, was JETZT auf dem AKTUELLEN Bild zu sehen ist.\n'
+        '- "observation": Kurze Beschreibung, was JETZT auf dem AKTUELLEN Desktop-Screenshot zu sehen ist.\n'
         '- "reasoning": Warum genau dieser nächste Schritt richtig ist.\n'
         '- "action": Eine der folgenden Aktionen:\n'
         '  1. {"observation":"...","reasoning":"...","action":"click","x":420,"y":310}\n'
@@ -374,19 +439,24 @@ def ask_gemini_next_action(
         ' 12. {"observation":"...","reasoning":"...","action":"wait","seconds":1}\n'
         ' 13. {"observation":"...","reasoning":"...","action":"done","summary":"Kurz was erledigt wurde"}\n\n'
         "Sicherheitsregel: Wenn du ein CAPTCHA, Login-Passwort oder eine Zahlung siehst, brich sofort mit action='done' ab.\n"
-        f"- Schritt {step} von {max_steps}. Aktuelle Mausposition im Bild: {cursor_txt}.\n"
+        f"- Schritt {step} von {max_steps}. Aktuelle Mausposition im Desktop-Screenshot: {cursor_txt}.\n"
         f"- {state_hint}\n"
         f"- Bisherige Schritte:\n{hist_txt}"
     )
 
     parts: list[dict] = []
+    if task_images:
+        parts.append({"text": "REFERENZ-BILDER AUS DEM AUFGABEN-DOKUMENT (nur Vorlage/Netzwerkplan — NICHT hierauf klicken!):"})
+        for mime, img_b64 in task_images:
+            parts.append({"inline_data": {"mime_type": mime, "data": img_b64}})
+
     if prev_b64 is not None:
-        parts.append({"text": "BILD 1 (VORHERIGER Zustand vor deiner letzten Aktion — nur zum Vergleich):"})
+        parts.append({"text": "VORHERIGER Desktop-Screenshot (vor deiner letzten Aktion — nur zum Vergleich):"})
         parts.append({"inline_data": {"mime_type": "image/png", "data": prev_b64}})
-        parts.append({"text": "BILD 2 (AKTUELLER NEUER Zustand JETZT — lies NUR dieses Bild für deine nächste Aktion und Koordinaten!):"})
+        parts.append({"text": "AKTUELLER NEUER Desktop-Screenshot JETZT — berechne alle (x, y) Koordinaten AUSSCHLIESSLICH für DIESES Bild!:"})
         parts.append({"inline_data": {"mime_type": "image/png", "data": current_b64}})
     else:
-        parts.append({"text": "AKTUELLER Screenshot JETZT — analysiere die Aufgabe und gib den ersten JSON-Schritt zurück:"})
+        parts.append({"text": "AKTUELLER Desktop-Screenshot JETZT — berechne alle (x, y) Koordinaten AUSSCHLIESSLICH für DIESES Bild!:"})
         parts.append({"inline_data": {"mime_type": "image/png", "data": current_b64}})
 
     payload = json.dumps({
@@ -408,7 +478,7 @@ def ask_gemini_next_action(
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={api_key}"
         req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
         try:
-            with urllib.request.urlopen(req, timeout=35) as resp:
+            with urllib.request.urlopen(req, timeout=40) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 txt = data["candidates"][0]["content"]["parts"][0]["text"].strip()
                 if txt.startswith("```"):
@@ -446,6 +516,12 @@ def main() -> None:
     delay_sec = max(0.3, int(acfg.get("stepDelayMs", 800)) / 1000.0)
     auto_submit = bool(acfg.get("autoSubmit", False))
     custom_prompt = str(acfg.get("customPrompt", ""))
+    task_file = str(acfg.get("taskFile", "")).strip()
+
+    file_text, task_images = load_task_file(task_file)
+    combined_prompt = custom_prompt.strip()
+    if file_text:
+        combined_prompt = f"{combined_prompt}\n\n--- INHALT AUS AUFGABEN-DOKUMENT ({os.path.basename(task_file)}) ---\n{file_text}".strip()
 
     region = None
     if mode == "region":
@@ -466,7 +542,12 @@ def main() -> None:
     signal.signal(signal.SIGINT, handle_sig)
 
     mode_label = "Cisco Packet Tracer" if profile == "packettracer" else "Auto-Agent"
-    task_preview = f"Aufgabe geladen ({len(custom_prompt.strip())} Zeichen)" if custom_prompt.strip() else "Arbeitet im Hintergrund"
+    if task_file and os.path.isfile(task_file):
+        task_preview = f"Dokument: {os.path.basename(task_file)} ({len(task_images)} Bild(er))"
+    elif custom_prompt.strip():
+        task_preview = f"Aufgabe geladen ({len(custom_prompt.strip())} Zeichen)"
+    else:
+        task_preview = "Arbeitet im Hintergrund"
     notify(f"{mode_label} gestartet", f"{task_preview} · Super + Shift + G zum Stoppen")
 
     history_log: list[str] = []
@@ -501,13 +582,14 @@ def main() -> None:
                 profile=profile,
                 current_b64=b64,
                 prev_b64=prev_b64,
+                task_images=task_images,
                 screen_changed=screen_changed,
                 cursor_norm=cursor_norm,
                 step=step,
                 max_steps=max_steps,
                 history_log=history_log,
                 auto_submit=auto_submit,
-                custom_prompt=custom_prompt,
+                custom_prompt=combined_prompt,
             )
 
             prev_b64 = b64
