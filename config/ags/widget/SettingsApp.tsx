@@ -53,6 +53,7 @@ interface SysInfoData {
 }
 
 interface AgentConfig {
+  profile: "general" | "packettracer"
   mode: "fullscreen" | "region"
   model: string
   maxSteps: number
@@ -62,6 +63,7 @@ interface AgentConfig {
 }
 
 const DEFAULT_AGENT_CFG: AgentConfig = {
+  profile: "general",
   mode: "fullscreen",
   model: "gemini-3.5-flash",
   maxSteps: 25,
@@ -132,20 +134,36 @@ export default function createSettingsApp(): SettingsController {
   const [bootPending, setBootPending] = createState(false)
   const [agentCfg, setAgentCfg] = createState<AgentConfig>(DEFAULT_AGENT_CFG)
   const [agentToolsReady, setAgentToolsReady] = createState(true)
+  const [ptInstalled, setPtInstalled] = createState(false)
+  let promptBufferRef: Gtk.TextBuffer | null = null
+  let syncingPrompt = false
 
   const updateBin = `${GLib.get_home_dir()}/custom-os/scripts/update-manager.sh`
   const bootPendingFile = `${GLib.get_home_dir()}/.cache/custom-os/boot-pending`
   const agentCfgFile = `${GLib.get_home_dir()}/.config/custom-os/agent.json`
 
+  const syncPromptBuffer = (text: string) => {
+    if (!promptBufferRef) return
+    syncingPrompt = true
+    promptBufferRef.set_text(text, -1)
+    syncingPrompt = false
+  }
+
   const loadAgentConfig = () => {
     try {
       const parsed = JSON.parse(readFile(agentCfgFile))
-      setAgentCfg({ ...DEFAULT_AGENT_CFG, ...parsed })
+      const merged = { ...DEFAULT_AGENT_CFG, ...parsed }
+      setAgentCfg(merged)
+      syncPromptBuffer(merged.customPrompt || "")
     } catch {
       setAgentCfg(DEFAULT_AGENT_CFG)
+      syncPromptBuffer("")
     }
     execAsync(["bash", "-c", "command -v ydotool >/dev/null && command -v wtype >/dev/null && echo ok || echo missing"])
       .then((out) => setAgentToolsReady(out.trim() === "ok"))
+      .catch(() => {})
+    execAsync(["bash", "-c", "(command -v packettracer >/dev/null || [ -d /opt/pt ]) && echo ok || echo missing"])
+      .then((out) => setPtInstalled(out.trim() === "ok"))
       .catch(() => {})
   }
 
@@ -707,110 +725,220 @@ print(json.dumps({
               </box>
 
               {/* TAB 5: Auto-Agent (Super + Shift + G) */}
-              <box orientation={Gtk.Orientation.VERTICAL} spacing={12} visible={tab((t) => t === "agent")}>
-                <box hexpand>
-                  <label label="Auto-Agent" cssClasses={["card-title"]} hexpand halign={Gtk.Align.START} />
-                  <label label="Super + Shift + G" cssClasses={["card-subtitle"]} valign={Gtk.Align.CENTER} />
-                </box>
-
-                <label
-                  label="Startet & stoppt lautlos im Hintergrund per Super + Shift + G (klickt & tippt automatisch ohne Popup-Fenster)."
-                  cssClasses={["card-subtitle"]}
-                  halign={Gtk.Align.START}
-                  wrap
-                />
-
-                {/* 1-Klick Setup falls ydotool / wtype noch fehlen */}
-                <button
-                  visible={agentToolsReady((r) => !r)}
-                  cssClasses={["pill", "active"]}
-                  onClicked={() => {
-                    setVisible(false)
-                    execAsync([
-                      "bash",
-                      "-c",
-                      `nohup ghostty -e bash -c 'cd "$HOME/custom-os" && ./scripts/setup-auto-agent.sh; echo ""; read -p "Enter zum Schliessen..."' >/dev/null 2>&1 &`,
-                    ]).catch(() => {})
-                  }}
-                >
-                  <label label="󰐊 Tools installieren (ydotool & wtype — 1x nötig)" />
-                </button>
-
-                {/* Aufnahme-Modus */}
-                <label label="Aufnahme-Modus" cssClasses={["card-subtitle"]} halign={Gtk.Align.START} />
-                <box spacing={8} homogeneous>
-                  <button
-                    cssClasses={agentCfg((c) => (c.mode === "fullscreen" ? ["pill", "active"] : ["pill"]))}
-                    onClicked={() => updateAgentConfig({ mode: "fullscreen" })}
-                  >
-                    <label label="Ganzer Bildschirm" />
-                  </button>
-                  <button
-                    cssClasses={agentCfg((c) => (c.mode === "region" ? ["pill", "active"] : ["pill"]))}
-                    onClicked={() => updateAgentConfig({ mode: "region" })}
-                  >
-                    <label label="Eigener Bereich" />
-                  </button>
-                </box>
-
-                {/* Modell */}
-                <label label="KI-Modell" cssClasses={["card-subtitle"]} halign={Gtk.Align.START} />
-                <box spacing={8} homogeneous>
-                  <button
-                    cssClasses={agentCfg((c) => (c.model === "gemini-3.5-flash-lite" ? ["pill", "active"] : ["pill"]))}
-                    onClicked={() => updateAgentConfig({ model: "gemini-3.5-flash-lite" })}
-                  >
-                    <label label="Flash-Lite (günstig)" />
-                  </button>
-                  <button
-                    cssClasses={agentCfg((c) => (c.model === "gemini-3.5-flash" ? ["pill", "active"] : ["pill"]))}
-                    onClicked={() => updateAgentConfig({ model: "gemini-3.5-flash" })}
-                  >
-                    <label label="Flash (genauer)" />
-                  </button>
-                </box>
-
-                {/* Max. Schritte */}
-                <label label="Maximale Schritte pro Start" cssClasses={["card-subtitle"]} halign={Gtk.Align.START} />
-                <box spacing={8} homogeneous>
-                  {[10, 25, 50].map((n) => (
-                    <button
-                      cssClasses={agentCfg((c) => (c.maxSteps === n ? ["pill", "active"] : ["pill"]))}
-                      onClicked={() => updateAgentConfig({ maxSteps: n })}
-                    >
-                      <label label={`${n} Schritte`} />
-                    </button>
-                  ))}
-                </box>
-
-                {/* Tempo */}
-                <label label="Pause zwischen Schritten" cssClasses={["card-subtitle"]} halign={Gtk.Align.START} />
-                <box spacing={8} homogeneous>
-                  {[
-                    { ms: 400, label: "Schnell (0.4s)" },
-                    { ms: 800, label: "Normal (0.8s)" },
-                    { ms: 1500, label: "Langsam (1.5s)" },
-                  ].map((opt) => (
-                    <button
-                      cssClasses={agentCfg((c) => (c.stepDelayMs === opt.ms ? ["pill", "active"] : ["pill"]))}
-                      onClicked={() => updateAgentConfig({ stepDelayMs: opt.ms })}
-                    >
-                      <label label={opt.label} />
-                    </button>
-                  ))}
-                </box>
-
-                {/* Automatisch absenden */}
-                <button
-                  cssClasses={agentCfg((c) => (c.autoSubmit ? ["pill", "active"] : ["list-row"]))}
-                  onClicked={() => updateAgentConfig({ autoSubmit: !agentCfg.get().autoSubmit })}
-                >
+              <Gtk.ScrolledWindow
+                visible={tab((t) => t === "agent")}
+                hscrollbarPolicy={Gtk.PolicyType.NEVER}
+                vscrollbarPolicy={Gtk.PolicyType.AUTOMATIC}
+                maxContentHeight={450}
+                propagateNaturalHeight
+              >
+                <box orientation={Gtk.Orientation.VERTICAL} spacing={10} marginEnd={6}>
                   <box hexpand>
-                    <label label="Am Ende automatisch auf Absenden klicken" hexpand halign={Gtk.Align.START} />
-                    <label label={agentCfg((c) => (c.autoSubmit ? "An" : "Aus"))} cssClasses={["card-subtitle"]} />
+                    <label label="Auto-Agent" cssClasses={["card-title"]} hexpand halign={Gtk.Align.START} />
+                    <label label="Super + Shift + G" cssClasses={["card-subtitle"]} valign={Gtk.Align.CENTER} />
                   </box>
-                </button>
-              </box>
+
+                  {/* 1-Klick Setup falls ydotool / wtype noch fehlen */}
+                  <button
+                    visible={agentToolsReady((r) => !r)}
+                    cssClasses={["pill", "active"]}
+                    onClicked={() => {
+                      setVisible(false)
+                      execAsync([
+                        "bash",
+                        "-c",
+                        `nohup ghostty -e bash -c 'cd "$HOME/custom-os" && ./scripts/setup-auto-agent.sh; echo ""; read -p "Enter zum Schliessen..."' >/dev/null 2>&1 &`,
+                      ]).catch(() => {})
+                    }}
+                  >
+                    <label label="󰐊 Tools installieren (ydotool & wtype — 1x nötig)" />
+                  </button>
+
+                  {/* Profil: Allgemein / Quiz vs. Cisco Packet Tracer */}
+                  <label label="Modus / Profil" cssClasses={["card-subtitle"]} halign={Gtk.Align.START} />
+                  <box spacing={8} homogeneous>
+                    <button
+                      cssClasses={agentCfg((c) => (c.profile === "general" ? ["pill", "active"] : ["pill"]))}
+                      onClicked={() => updateAgentConfig({ profile: "general" })}
+                    >
+                      <label label="Allgemein / Quiz" />
+                    </button>
+                    <button
+                      cssClasses={agentCfg((c) => (c.profile === "packettracer" ? ["pill", "active"] : ["pill"]))}
+                      onClicked={() => updateAgentConfig({ profile: "packettracer", maxSteps: 50 })}
+                    >
+                      <label label="󰛳 Cisco Packet Tracer" />
+                    </button>
+                  </box>
+
+                  {/* Cisco Packet Tracer 1-Klick Install / Start */}
+                  <box spacing={8} visible={agentCfg((c) => c.profile === "packettracer")}>
+                    <button
+                      hexpand
+                      visible={ptInstalled((ok) => !ok)}
+                      cssClasses={["pill", "active"]}
+                      onClicked={() => {
+                        setVisible(false)
+                        execAsync([
+                          "bash",
+                          "-c",
+                          `nohup ghostty -e bash -c 'cd "$HOME/custom-os" && ./scripts/install-packet-tracer.sh; echo ""; read -p "Enter zum Schliessen..."' >/dev/null 2>&1 &`,
+                        ]).catch(() => {})
+                      }}
+                    >
+                      <label label="⬇ Cisco Packet Tracer installieren" />
+                    </button>
+                    <button
+                      hexpand
+                      visible={ptInstalled}
+                      cssClasses={["list-row"]}
+                      onClicked={() => {
+                        setVisible(false)
+                        execAsync(["bash", "-c", "nohup packettracer >/dev/null 2>&1 &"]).catch(() => {})
+                      }}
+                    >
+                      <label label="󰛳 Cisco Packet Tracer starten" />
+                    </button>
+                  </box>
+
+                  {/* Aufgabenstellung / Prompt für den Agent */}
+                  <box hexpand spacing={6}>
+                    <label
+                      label="Aufgabe / Anleitung für den Agent"
+                      cssClasses={["card-subtitle"]}
+                      hexpand
+                      halign={Gtk.Align.START}
+                    />
+                    <button
+                      cssClasses={["copy-btn"]}
+                      tooltipText="Aufgabe aus der Zwischenablage einfügen"
+                      onClicked={() => {
+                        execAsync(["wl-paste", "--no-newline"])
+                          .then((clip) => {
+                            const text = clip.trim()
+                            if (text) {
+                              updateAgentConfig({ customPrompt: text })
+                              syncPromptBuffer(text)
+                              setStatusMsg("✓ Aufgabe aus Zwischenablage übernommen!")
+                            }
+                          })
+                          .catch(() => {})
+                      }}
+                    >
+                      <label label="📋 Einfügen" />
+                    </button>
+                    <button
+                      cssClasses={["copy-btn"]}
+                      tooltipText="Aufgabe leeren"
+                      onClicked={() => {
+                        updateAgentConfig({ customPrompt: "" })
+                        syncPromptBuffer("")
+                        setStatusMsg("Aufgabe geleert")
+                      }}
+                    >
+                      <label label="✕" />
+                    </button>
+                  </box>
+
+                  <Gtk.ScrolledWindow
+                    cssClasses={["list-row"]}
+                    heightRequest={92}
+                    hscrollbarPolicy={Gtk.PolicyType.NEVER}
+                    vscrollbarPolicy={Gtk.PolicyType.AUTOMATIC}
+                  >
+                    <Gtk.TextView
+                      wrapMode={Gtk.WrapMode.WORD_CHAR}
+                      $={(self) => {
+                        const buf = self.get_buffer()
+                        promptBufferRef = buf
+                        buf.set_text(agentCfg.get().customPrompt || "", -1)
+                        buf.connect("changed", () => {
+                          if (syncingPrompt) return
+                          const [start, end] = buf.get_bounds()
+                          const txt = buf.get_text(start, end, false)
+                          updateAgentConfig({ customPrompt: txt })
+                        })
+                      }}
+                    />
+                  </Gtk.ScrolledWindow>
+
+                  {/* Aufnahme-Modus */}
+                  <label label="Aufnahme-Modus" cssClasses={["card-subtitle"]} halign={Gtk.Align.START} />
+                  <box spacing={8} homogeneous>
+                    <button
+                      cssClasses={agentCfg((c) => (c.mode === "fullscreen" ? ["pill", "active"] : ["pill"]))}
+                      onClicked={() => updateAgentConfig({ mode: "fullscreen" })}
+                    >
+                      <label label="Ganzer Bildschirm" />
+                    </button>
+                    <button
+                      cssClasses={agentCfg((c) => (c.mode === "region" ? ["pill", "active"] : ["pill"]))}
+                      onClicked={() => updateAgentConfig({ mode: "region" })}
+                    >
+                      <label label="Eigener Bereich" />
+                    </button>
+                  </box>
+
+                  {/* Modell */}
+                  <label label="KI-Modell" cssClasses={["card-subtitle"]} halign={Gtk.Align.START} />
+                  <box spacing={8} homogeneous>
+                    <button
+                      cssClasses={agentCfg((c) => (c.model === "gemini-3.5-flash-lite" ? ["pill", "active"] : ["pill"]))}
+                      onClicked={() => updateAgentConfig({ model: "gemini-3.5-flash-lite" })}
+                    >
+                      <label label="Flash-Lite (günstig)" />
+                    </button>
+                    <button
+                      cssClasses={agentCfg((c) => (c.model === "gemini-3.5-flash" ? ["pill", "active"] : ["pill"]))}
+                      onClicked={() => updateAgentConfig({ model: "gemini-3.5-flash" })}
+                    >
+                      <label label="Flash (genauer)" />
+                    </button>
+                  </box>
+
+                  {/* Max. Schritte */}
+                  <label label="Maximale Schritte pro Start" cssClasses={["card-subtitle"]} halign={Gtk.Align.START} />
+                  <box spacing={8} homogeneous>
+                    {[10, 25, 50].map((n) => (
+                      <button
+                        cssClasses={agentCfg((c) => (c.maxSteps === n ? ["pill", "active"] : ["pill"]))}
+                        onClicked={() => updateAgentConfig({ maxSteps: n })}
+                      >
+                        <label label={`${n} Schritte`} />
+                      </button>
+                    ))}
+                  </box>
+
+                  {/* Tempo */}
+                  <label label="Pause zwischen Schritten" cssClasses={["card-subtitle"]} halign={Gtk.Align.START} />
+                  <box spacing={8} homogeneous>
+                    {[
+                      { ms: 400, label: "Schnell (0.4s)" },
+                      { ms: 800, label: "Normal (0.8s)" },
+                      { ms: 1500, label: "Langsam (1.5s)" },
+                    ].map((opt) => (
+                      <button
+                        cssClasses={agentCfg((c) => (c.stepDelayMs === opt.ms ? ["pill", "active"] : ["pill"]))}
+                        onClicked={() => updateAgentConfig({ stepDelayMs: opt.ms })}
+                      >
+                        <label label={opt.label} />
+                      </button>
+                    ))}
+                  </box>
+
+                  {/* Automatisch absenden */}
+                  <button
+                    visible={agentCfg((c) => c.profile === "general")}
+                    cssClasses={agentCfg((c) => (c.autoSubmit ? ["pill", "active"] : ["list-row"]))}
+                    onClicked={() => updateAgentConfig({ autoSubmit: !agentCfg.get().autoSubmit })}
+                  >
+                    <box hexpand>
+                      <label label="Am Ende automatisch auf Absenden klicken" hexpand halign={Gtk.Align.START} />
+                      <label label={agentCfg((c) => (c.autoSubmit ? "An" : "Aus"))} cssClasses={["card-subtitle"]} />
+                    </box>
+                  </button>
+                </box>
+              </Gtk.ScrolledWindow>
 
               {/* TAB 6: Updates & Snapshots */}
               <box orientation={Gtk.Orientation.VERTICAL} spacing={14} visible={tab((t) => t === "updates")}>
