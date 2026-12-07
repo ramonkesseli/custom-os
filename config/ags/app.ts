@@ -1,5 +1,6 @@
 import GLib from "gi://GLib"
 import app from "ags/gtk4/app"
+import { Gdk, Gtk } from "ags/gtk4"
 import { createState } from "ags"
 import { execAsync } from "ags/process"
 import style from "./styles/style.scss"
@@ -102,20 +103,61 @@ app.start({
     settingsApp = createSettingsApp()
     NotificationPopups()
 
-    // Statusleiste automatisch auf allen angeschlossenen Monitoren (1 oder 2) starten
-    const monitors = app.get_monitors()
-    monitors.map((monitor) =>
-      Bar({
-        gdkmonitor: monitor,
-        focusMode,
-        onToggleFocus: toggleFocus,
-        onOpenLauncher: () => launcher?.toggle("default"),
-      }),
-    )
+    // Statusleiste & Desktop-Widgets auf ALLEN angeschlossenen Monitoren starten
+    // und bei Monitor-Hotplug (HDMI/USB-C/Standby) automatisch nachziehen
+    const mounted = new Map<Gdk.Monitor, Gtk.Window[]>()
 
-    // Material-3 Desktop-Widgets auf dem Hauptmonitor einbinden
-    if (monitors.length > 0) {
-      DesktopWidgets({ gdkmonitor: monitors[0] })
+    const mountMonitor = (monitor: Gdk.Monitor) => {
+      if (mounted.has(monitor)) return
+      const wins: Gtk.Window[] = []
+      try {
+        const barWin = Bar({
+          gdkmonitor: monitor,
+          focusMode,
+          onToggleFocus: toggleFocus,
+          onOpenLauncher: () => launcher?.toggle("default"),
+        }) as unknown as Gtk.Window
+        if (barWin) wins.push(barWin)
+      } catch {
+        // ignorieren
+      }
+      try {
+        const widgetWins = DesktopWidgets({ gdkmonitor: monitor })
+        wins.push(...widgetWins)
+      } catch {
+        // ignorieren
+      }
+      mounted.set(monitor, wins)
     }
+
+    const syncMonitors = () => {
+      const current = new Set(app.get_monitors())
+      for (const [mon, wins] of mounted.entries()) {
+        if (!current.has(mon)) {
+          for (const w of wins) {
+            try {
+              w.destroy()
+            } catch {
+              // ignorieren
+            }
+          }
+          mounted.delete(mon)
+        }
+      }
+      for (const mon of current) {
+        mountMonitor(mon)
+      }
+    }
+
+    syncMonitors()
+
+    const display = Gdk.Display.get_default()
+    const monitorList = display?.get_monitors()
+    monitorList?.connect("items-changed", () => {
+      GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+        syncMonitors()
+        return GLib.SOURCE_REMOVE
+      })
+    })
   },
 })

@@ -2,7 +2,6 @@ import GLib from "gi://GLib"
 import app from "ags/gtk4/app"
 import { Astal, Gdk, Gtk } from "ags/gtk4"
 import { createState, For } from "ags"
-import { createPoll } from "ags/time"
 import { execAsync } from "ags/process"
 import {
   CalendarResult,
@@ -25,54 +24,51 @@ interface DesktopWidgetsProps {
   gdkmonitor: Gdk.Monitor
 }
 
-export default function DesktopWidgets({ gdkmonitor }: DesktopWidgetsProps) {
-  const timeStr = createPoll("", 1000, 'date "+%H:%M"')
-  const dateStr = createPoll("", 60000, 'date "+%A, %d. %B %Y"')
-
-  // Sofort aus lokalem Cache laden (0 ms beim Start) und parallel live aktualisieren
-  const [cal, setCal] = createState<CalendarResult>(loadCachedCalendar())
-  const [gmail, setGmail] = createState<GmailResult>(loadCachedGmail())
-  const [devices, setDevices] = createState<DeviceBattery[]>([])
-  const [noteItems, setNoteItems] = createState<QuickNoteItem[]>(loadQuickNoteItems())
-
-  const addNoteItem = (entry: Gtk.Entry) => {
-    const text = entry.text.trim()
-    if (!text) return
-    const next: QuickNoteItem[] = [
-      ...noteItems.get(),
-      { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text, done: false },
-    ]
-    setNoteItems(next)
-    saveQuickNoteItems(next)
-    entry.text = ""
+const formatClock = () => {
+  const now = GLib.DateTime.new_now_local()
+  return {
+    time: now?.format("%H:%M") ?? "",
+    date: now?.format("%A, %d. %B %Y") ?? "",
   }
+}
 
-  const toggleNoteItem = (id: string) => {
-    const next = noteItems.get().map((n) => (n.id === id ? { ...n, done: !n.done } : n))
-    setNoteItems(next)
-    saveQuickNoteItems(next)
-  }
+const initClock = formatClock()
+const [timeStr, setTimeStr] = createState(initClock.time)
+const [dateStr, setDateStr] = createState(initClock.date)
 
-  const deleteNoteItem = (id: string) => {
-    const next = noteItems.get().filter((n) => n.id !== id)
-    setNoteItems(next)
-    saveQuickNoteItems(next)
-  }
+// Gemeinsamer State für alle Monitore (verhindert doppelte API-Abfragen bei 2 Monitoren)
+const [cal, setCal] = createState<CalendarResult>(loadCachedCalendar())
+const [gmail, setGmail] = createState<GmailResult>(loadCachedGmail())
+const [devices, setDevices] = createState<DeviceBattery[]>([])
+const [noteItems, setNoteItems] = createState<QuickNoteItem[]>(loadQuickNoteItems())
 
-  const refreshCalendar = () => {
-    if (!widgetsState.get().calendar) return
-    fetchCalendarEvents().then((r) => setCal(r))
-  }
+let pollersStarted = false
 
-  const refreshGmail = () => {
-    if (!widgetsState.get().gmail) return
-    fetchGmailMessages().then((r) => setGmail(r))
-  }
+const refreshCalendar = () => {
+  if (!widgetsState.get().calendar) return
+  fetchCalendarEvents().then((r) => setCal(r))
+}
 
-  const refreshDevices = () => {
-    if (!widgetsState.get().devices) return
-    fetchConnectedDevices().then((d) => setDevices(d))
-  }
+const refreshGmail = () => {
+  if (!widgetsState.get().gmail) return
+  fetchGmailMessages().then((r) => setGmail(r))
+}
+
+const refreshDevices = () => {
+  if (!widgetsState.get().devices) return
+  fetchConnectedDevices().then((d) => setDevices(d))
+}
+
+function ensurePollersStarted() {
+  if (pollersStarted) return
+  pollersStarted = true
+
+  GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
+    const c = formatClock()
+    if (c.time !== timeStr.get()) setTimeStr(c.time)
+    if (c.date !== dateStr.get()) setDateStr(c.date)
+    return GLib.SOURCE_CONTINUE
+  })
 
   // Direkt beim Boot im Hintergrund vorladen (auch schon während hyprlock aktiv ist!)
   refreshCalendar()
@@ -98,6 +94,34 @@ export default function DesktopWidgets({ gdkmonitor }: DesktopWidgetsProps) {
     refreshGmail()
     return GLib.SOURCE_CONTINUE
   })
+}
+
+export default function DesktopWidgets({ gdkmonitor }: DesktopWidgetsProps): Gtk.Window[] {
+  ensurePollersStarted()
+
+  const addNoteItem = (entry: Gtk.Entry) => {
+    const text = entry.text.trim()
+    if (!text) return
+    const next: QuickNoteItem[] = [
+      ...noteItems.get(),
+      { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text, done: false },
+    ]
+    setNoteItems(next)
+    saveQuickNoteItems(next)
+    entry.text = ""
+  }
+
+  const toggleNoteItem = (id: string) => {
+    const next = noteItems.get().map((n) => (n.id === id ? { ...n, done: !n.done } : n))
+    setNoteItems(next)
+    saveQuickNoteItems(next)
+  }
+
+  const deleteNoteItem = (id: string) => {
+    const next = noteItems.get().filter((n) => n.id !== id)
+    setNoteItems(next)
+    saveQuickNoteItems(next)
+  }
 
   const openUrl = (url: string) => {
     execAsync(["google-chrome-stable", "--ozone-platform=wayland", url]).catch(() => {})
@@ -369,11 +393,12 @@ export default function DesktopWidgets({ gdkmonitor }: DesktopWidgetsProps) {
   )
 
   const { TOP, LEFT, RIGHT } = Astal.WindowAnchor
+  const monKey = gdkmonitor.get_connector() || String(Math.random().toString(36).slice(2, 6))
 
   // Zwei unabhängige Hintergrund-Spalten (Links & Rechts)
   const leftWin = (
     <window
-      name="custom-os-desktop-widgets-left"
+      name={`custom-os-desktop-widgets-left-${monKey}`}
       cssClasses={["DesktopWidgets"]}
       gdkmonitor={gdkmonitor}
       layer={Astal.Layer.BOTTOM}
@@ -385,11 +410,11 @@ export default function DesktopWidgets({ gdkmonitor }: DesktopWidgetsProps) {
     >
       {renderColumn("left")}
     </window>
-  )
+  ) as Gtk.Window
 
   const rightWin = (
     <window
-      name="custom-os-desktop-widgets-right"
+      name={`custom-os-desktop-widgets-right-${monKey}`}
       cssClasses={["DesktopWidgets"]}
       gdkmonitor={gdkmonitor}
       layer={Astal.Layer.BOTTOM}
@@ -401,8 +426,7 @@ export default function DesktopWidgets({ gdkmonitor }: DesktopWidgetsProps) {
     >
       {renderColumn("right")}
     </window>
-  )
+  ) as Gtk.Window
 
-  void leftWin
-  void rightWin
+  return [leftWin, rightWin]
 }

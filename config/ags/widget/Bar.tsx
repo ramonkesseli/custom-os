@@ -32,11 +32,12 @@ export default function Bar({ gdkmonitor, focusMode, onToggleFocus, onOpenLaunch
   const clock = createPoll("", 1000, 'date "+%a, %d. %b  %H:%M"')
 
   const { TOP, LEFT, RIGHT } = Astal.WindowAnchor
+  const monKey = gdkmonitor.get_connector() || String(Math.random().toString(36).slice(2, 6))
 
   return (
     <window
       visible
-      name="custom-os-bar"
+      name={`custom-os-bar-${monKey}`}
       cssClasses={["Bar"]}
       gdkmonitor={gdkmonitor}
       exclusivity={Astal.Exclusivity.EXCLUSIVE}
