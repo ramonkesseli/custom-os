@@ -261,7 +261,99 @@ def scroll_mouse(direction: str = "down", amount: int = 4) -> None:
     )
 
 
+EVDEV_KEYS = {
+    "escape": 1, "esc": 1,
+    "1": 2, "2": 3, "3": 4, "4": 5, "5": 6, "6": 7, "7": 8, "8": 9, "9": 10, "0": 11,
+    "backspace": 14, "tab": 15,
+    "q": 16, "w": 17, "e": 18, "r": 19, "t": 20, "z": 21, "u": 22, "i": 23, "o": 24, "p": 25,
+    "return": 28, "enter": 28,
+    "ctrl": 29, "control": 29,
+    "a": 30, "s": 31, "d": 32, "f": 33, "g": 34, "h": 35, "j": 36, "k": 37, "l": 38,
+    "shift": 42,
+    "y": 44, "x": 45, "c": 46, "v": 47, "b": 48, "n": 49, "m": 50,
+    "alt": 56, "space": 57,
+    "f4": 62,
+    "up": 103, "pageup": 104, "left": 105, "right": 106, "down": 108, "pagedown": 109,
+    "delete": 111, "super": 125,
+}
+
+# Exakte Schweizerdeutsch-Tastatur (ch/de QWERTZ) -> (evdev_keycode, needs_shift)
+CH_CHAR_MAP: dict[str, tuple[int, bool]] = {
+    "1": (2, False), "+": (2, True),
+    "2": (3, False), '"': (3, True),
+    "3": (4, False), "*": (4, True),
+    "4": (5, False),
+    "5": (6, False), "%": (6, True),
+    "6": (7, False), "&": (7, True),
+    "7": (8, False), "/": (8, True),
+    "8": (9, False), "(": (9, True),
+    "9": (10, False), ")": (10, True),
+    "0": (11, False), "=": (11, True),
+    "'": (12, False), "?": (12, True),
+    "q": (16, False), "w": (17, False), "e": (18, False), "r": (19, False), "t": (20, False),
+    "z": (21, False), "u": (22, False), "i": (23, False), "o": (24, False), "p": (25, False),
+    "!": (27, True),
+    "a": (30, False), "s": (31, False), "d": (32, False), "f": (33, False), "g": (34, False),
+    "h": (35, False), "j": (36, False), "k": (37, False), "l": (38, False),
+    "y": (44, False), "x": (45, False), "c": (46, False), "v": (47, False), "b": (48, False),
+    "n": (49, False), "m": (50, False),
+    ",": (51, False), ";": (51, True),
+    ".": (52, False), ":": (52, True),
+    "-": (53, False), "_": (53, True),
+    " ": (57, False),
+    "<": (86, False), ">": (86, True),
+}
+for _ch in "abcdefghijklmnopqrstuvwxyz":
+    CH_CHAR_MAP[_ch.upper()] = (CH_CHAR_MAP[_ch][0], True)
+
+
+def is_xwayland_active() -> bool:
+    """Prüft ob das aktive Hyprland-Fenster unter XWayland läuft (z. B. Cisco Packet Tracer)."""
+    try:
+        out = subprocess.check_output(["hyprctl", "activewindow", "-j"], text=True, stderr=subprocess.DEVNULL)
+        data = json.loads(out)
+        return bool(data.get("xwayland", False))
+    except Exception:
+        return False
+
+
+def ydotool_key_seq(events: list[str]) -> None:
+    if events:
+        subprocess.run(
+            ["ydotool", "key", "-d", "12", *events],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+
+def ydotool_type_ch(text: str) -> bool:
+    """Tippt Text über echte Kernel-Evdev-Scancodes (funktioniert 100% in XWayland / Cisco Packet Tracer!)."""
+    events: list[str] = []
+    for ch in text:
+        mapping = CH_CHAR_MAP.get(ch)
+        if not mapping:
+            return False
+        code, shift = mapping
+        if shift:
+            events.extend(["42:1", f"{code}:1", f"{code}:0", "42:0"])
+        else:
+            events.extend([f"{code}:1", f"{code}:0"])
+    # In kleine Blöcke aufteilen, damit kein Buffer überläuft
+    chunk_size = 48
+    for i in range(0, len(events), chunk_size):
+        ydotool_key_seq(events[i : i + chunk_size])
+        time.sleep(0.02)
+    return True
+
+
 def press_key(key_name: str) -> None:
+    kl = key_name.strip().lower()
+    if is_xwayland_active() or not shutil.which("wtype"):
+        code = EVDEV_KEYS.get(kl)
+        if code is not None:
+            ydotool_key_seq([f"{code}:1", f"{code}:0"])
+        return
+
     key_map = {
         "return": "Return",
         "enter": "Return",
@@ -279,15 +371,23 @@ def press_key(key_name: str) -> None:
         "pageup": "Page_Up",
         "f4": "F4",
     }
-    mapped = key_map.get(key_name.lower(), key_name)
-    if shutil.which("wtype"):
-        subprocess.run(["wtype", "-k", mapped], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    mapped = key_map.get(kl, key_name)
+    subprocess.run(["wtype", "-k", mapped], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def press_hotkey(keys: list[str]) -> None:
-    """Führt Tastenkombinationen wie ['ctrl', 'a'] oder ['alt', 'F4'] über wtype aus."""
-    if not keys or not shutil.which("wtype"):
+    """Führt Tastenkombinationen wie ['ctrl', 'a'] oder ['alt', 'F4'] sauber auf Wayland & XWayland aus."""
+    if not keys:
         return
+    if is_xwayland_active() or not shutil.which("wtype"):
+        codes = [EVDEV_KEYS.get(k.strip().lower()) for k in keys]
+        codes = [c for c in codes if c is not None]
+        if not codes:
+            return
+        events = [f"{c}:1" for c in codes] + [f"{c}:0" for c in reversed(codes)]
+        ydotool_key_seq(events)
+        return
+
     mod_map = {"ctrl": "ctrl", "control": "ctrl", "alt": "alt", "shift": "shift", "super": "logo"}
     mods: list[str] = []
     main_keys: list[str] = []
@@ -312,31 +412,36 @@ def press_hotkey(keys: list[str]) -> None:
 def type_text(text: str, press_enter: bool = False, select_all: bool = False) -> None:
     if select_all:
         press_hotkey(["ctrl", "a"])
-        time.sleep(0.05)
-        press_key("BackSpace")
-        time.sleep(0.05)
-    if text:
-        if shutil.which("wtype"):
-            subprocess.run(["wtype", "--", text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        else:
-            subprocess.run(["ydotool", "type", "--", text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if press_enter:
         time.sleep(0.06)
+        press_key("BackSpace")
+        time.sleep(0.06)
+    if text:
+        if is_xwayland_active() or not shutil.which("wtype"):
+            if not ydotool_type_ch(text):
+                # Fallback für Sonderzeichen/Umlaute unter XWayland: Zwischenablage + Ctrl+V
+                subprocess.run(["wl-copy", "--"], input=text.encode("utf-8"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                time.sleep(0.06)
+                press_hotkey(["ctrl", "v"])
+        else:
+            subprocess.run(["wtype", "--", text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if press_enter:
+        time.sleep(0.08)
         press_key("Return")
 
 
 def type_lines(lines: list[str]) -> None:
-    """Tippt einen kompletten Cisco-IOS-CLI-Block Zeile für Zeile mit Enter und kleiner Pause."""
+    """Tippt einen kompletten Cisco-IOS-CLI-Block Zeile für Zeile mit Enter und kurzer Pause."""
+    xway = is_xwayland_active() or not shutil.which("wtype")
     for line in lines:
         s = str(line)
         if s:
-            if shutil.which("wtype"):
-                subprocess.run(["wtype", "--", s], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if xway:
+                ydotool_type_ch(s)
             else:
-                subprocess.run(["ydotool", "type", "--", s], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        time.sleep(0.05)
+                subprocess.run(["wtype", "--", s], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(0.06)
         press_key("Return")
-        time.sleep(0.14)
+        time.sleep(0.18)
 
 
 def ask_gemini_next_action(
