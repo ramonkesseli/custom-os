@@ -94,6 +94,7 @@ AUR_PKGS=(
   antigravity
   teams-for-linux-bin
   spotify
+  curseforge
   ttf-plus-jakarta-sans
 )
 paru -S --needed --noconfirm "${AUR_PKGS[@]}"

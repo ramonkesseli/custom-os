@@ -123,6 +123,11 @@ Keywords=teams;microsoft;chat;meeting;
 EOF
 fi
 
+if [[ -f /usr/share/applications/curseforge.desktop ]]; then
+  sed 's|^Exec=\([^ ]*\)\(.*\)|Exec=\1 --enable-features=UseOzonePlatform --ozone-platform=wayland\2|' \
+    /usr/share/applications/curseforge.desktop > "${APP_DIR}/curseforge.desktop"
+fi
+
 # 8. Custom OS Einstellungen App (erscheint direkt in Super / Alle Apps)
 cat > "${APP_DIR}/custom-os-settings.desktop" <<'EOF'
 [Desktop Entry]
