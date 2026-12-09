@@ -43,6 +43,8 @@ low = hint.lower()
 # Bekannte Zuordnungen (Notification appName -> Hyprland class / Startbefehl)
 KNOWN = [
     (["teams"], ["teams-for-linux", "teams"], ["/opt/teams-for-linux/teams-for-linux", "--enable-features=UseOzonePlatform", "--ozone-platform=wayland"]),
+    (["whatsapp"], ["whatsapp", "web.whatsapp.com"], ["google-chrome-stable", "--ozone-platform=wayland", "--app=https://web.whatsapp.com"]),
+    (["onenote"], ["onenote"], ["google-chrome-stable", "--ozone-platform=wayland", "--app=https://www.onenote.com/notebooks"]),
     (["chrome", "chromium", "google-chrome"], ["google-chrome", "chrome"], ["google-chrome-stable", "--ozone-platform=wayland"]),
     (["spotify"], ["spotify"], ["spotify", "--enable-features=UseOzonePlatform", "--ozone-platform=wayland"]),
     (["screenshot", "bildschirmfoto", "grim"], ["nautilus"], ["nautilus", os.path.expanduser("~/Pictures/Screenshots")]),
