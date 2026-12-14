@@ -38,8 +38,9 @@ ln -sf "${REPO_DIR}/scripts/generate-wallpapers.py" "${HOME}/.local/bin/custom-o
 ln -sf "${REPO_DIR}/scripts/update-manager.sh" "${HOME}/.local/bin/custom-os-update"
 ln -sf "${REPO_DIR}/scripts/auto-agent.py" "${HOME}/.local/bin/custom-os-agent"
 ln -sf "${REPO_DIR}/scripts/setup-unity.sh" "${HOME}/.local/bin/custom-os-setup-unity"
-chmod +x "${REPO_DIR}/scripts/set-wallpaper.sh" "${REPO_DIR}/scripts/capture.sh" "${REPO_DIR}/scripts/generate-wallpapers.py" "${REPO_DIR}/scripts/update-manager.sh" "${REPO_DIR}/scripts/auto-agent.py" "${REPO_DIR}/scripts/setup-auto-agent.sh" "${REPO_DIR}/scripts/install-packet-tracer.sh" "${REPO_DIR}/scripts/setup-unity.sh"
-echo "[Link] ~/.local/bin/custom-os-wallpaper, custom-os-capture, custom-os-wallpapers-init, custom-os-update, custom-os-agent, custom-os-setup-unity"
+ln -sf "${REPO_DIR}/scripts/apps-manager.sh" "${HOME}/.local/bin/custom-os-apps"
+chmod +x "${REPO_DIR}/scripts/set-wallpaper.sh" "${REPO_DIR}/scripts/capture.sh" "${REPO_DIR}/scripts/generate-wallpapers.py" "${REPO_DIR}/scripts/update-manager.sh" "${REPO_DIR}/scripts/auto-agent.py" "${REPO_DIR}/scripts/setup-auto-agent.sh" "${REPO_DIR}/scripts/install-packet-tracer.sh" "${REPO_DIR}/scripts/setup-unity.sh" "${REPO_DIR}/scripts/apps-manager.sh"
+echo "[Link] ~/.local/bin/custom-os-wallpaper, custom-os-capture, custom-os-wallpapers-init, custom-os-update, custom-os-agent, custom-os-setup-unity, custom-os-apps"
 
 # 'Gemini Chats', 'Auto-Agent', 'WhatsApp' & 'OneNote' als eigene Desktop-Apps im Launcher registrieren
 mkdir -p "${HOME}/.local/share/applications" "${HOME}/.local/share/icons/hicolor/scalable/apps"

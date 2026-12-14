@@ -7,7 +7,34 @@ import { readFile, writeFile } from "ags/file"
 import { execAsync } from "ags/process"
 import { toggleWidget, toggleWidgetSide, WidgetKey, widgetsState } from "../lib/widgets"
 
-type SettingsTab = "appearance" | "widgets" | "network" | "display" | "agent" | "updates" | "system"
+type SettingsTab = "appearance" | "widgets" | "network" | "display" | "agent" | "apps" | "updates" | "system"
+
+interface AppEntry {
+  name: string
+  pkg: string
+  category: string
+  installed: boolean
+  version: string
+  latest: string
+  hasUpdate: boolean
+  action: string
+}
+
+interface OtherUpdateEntry {
+  name: string
+  pkg: string
+  version: string
+  latest: string
+  source: string
+}
+
+interface AppsStatus {
+  loading: boolean
+  totalUpdates: number
+  featured: AppEntry[]
+  otherUpdates: OtherUpdateEntry[]
+  error?: string
+}
 
 interface WallpaperItem {
   name: string
@@ -84,6 +111,7 @@ const TABS: Array<{ id: SettingsTab; label: string }> = [
   { id: "network", label: "󰖩 Netzwerk & BT" },
   { id: "display", label: "󰍹 Anzeige & Akku" },
   { id: "agent", label: "󰚩 Auto-Agent" },
+  { id: "apps", label: "󰀻 Apps & Versionen" },
   { id: "updates", label: "󰚰 Updates & Snapshots" },
   { id: "system", label: "󰒓 System & Info" },
 ]
@@ -137,12 +165,53 @@ export default function createSettingsApp(): SettingsController {
   const [agentCfg, setAgentCfg] = createState<AgentConfig>(DEFAULT_AGENT_CFG)
   const [agentToolsReady, setAgentToolsReady] = createState(true)
   const [ptInstalled, setPtInstalled] = createState(false)
+  const [appsStatus, setAppsStatus] = createState<AppsStatus>({
+    loading: false,
+    totalUpdates: 0,
+    featured: [],
+    otherUpdates: [],
+  })
   let promptBufferRef: Gtk.TextBuffer | null = null
   let syncingPrompt = false
 
   const updateBin = `${GLib.get_home_dir()}/custom-os/scripts/update-manager.sh`
+  const appsBin = `${GLib.get_home_dir()}/custom-os/scripts/apps-manager.sh`
   const bootPendingFile = `${GLib.get_home_dir()}/.cache/custom-os/boot-pending`
   const agentCfgFile = `${GLib.get_home_dir()}/.config/custom-os/agent.json`
+
+  const loadAppsVersions = (showNotice = false) => {
+    setAppsStatus((prev) => ({ ...prev, loading: true, error: undefined }))
+    if (showNotice) setStatusMsg("Prüfe installierte Apps & AUR-Updates…")
+    execAsync(["bash", appsBin, "list"])
+      .then((out) => {
+        const parsed = JSON.parse(out)
+        const total = Number(parsed?.totalUpdates ?? 0)
+        setAppsStatus({
+          loading: false,
+          totalUpdates: total,
+          featured: Array.isArray(parsed?.featured) ? parsed.featured : [],
+          otherUpdates: Array.isArray(parsed?.otherUpdates) ? parsed.otherUpdates : [],
+        })
+        if (showNotice) {
+          setStatusMsg(total > 0 ? `● ${total} App-/Paket-Update(s) verfügbar!` : "✓ Alle Apps sind auf dem neuesten Stand.")
+        }
+      })
+      .catch(() => {
+        setAppsStatus((prev) => ({ ...prev, loading: false, error: "Versionen konnten nicht geladen werden." }))
+        if (showNotice) setStatusMsg("⚠️ App-Prüfung fehlgeschlagen")
+      })
+  }
+
+  const launchAppAction = (target: string) => {
+    setVisible(false)
+    const safeTarget = target.replace(/[^a-zA-Z0-9._+-]/g, "")
+    if (!safeTarget) return
+    execAsync([
+      "bash",
+      "-c",
+      `nohup ghostty -e bash -c 'bash "$HOME/custom-os/scripts/apps-manager.sh" update "${safeTarget}"; echo ""; read -p "Enter zum Schliessen..."' >/dev/null 2>&1 &`,
+    ]).catch(() => {})
+  }
 
   const syncPromptBuffer = (text: string) => {
     if (!promptBufferRef) return
@@ -420,6 +489,9 @@ print(json.dumps({
     checkUpdates(false)
     syncBootPending()
     loadAgentConfig()
+    if (initialTab === "apps" || tab.get() === "apps") {
+      loadAppsVersions(false)
+    }
     setVisible(true)
   }
 
@@ -524,6 +596,9 @@ print(json.dumps({
                   onClicked={() => {
                     setTab(t.id)
                     setStatusMsg("")
+                    if (t.id === "apps" && !appsStatus.get().loading) {
+                      loadAppsVersions(false)
+                    }
                   }}
                 >
                   <label label={t.label} halign={Gtk.Align.START} />
@@ -1000,7 +1075,116 @@ print(json.dumps({
                 </box>
               </Gtk.ScrolledWindow>
 
-              {/* TAB 6: Updates & Snapshots */}
+              {/* TAB 6: Apps & Versionen */}
+              <box orientation={Gtk.Orientation.VERTICAL} spacing={10} visible={tab((t) => t === "apps")}>
+                <box hexpand spacing={8}>
+                  <label label="Apps & Versionen" cssClasses={["card-title"]} hexpand halign={Gtk.Align.START} />
+                  <label
+                    label={appsStatus((s) =>
+                      s.loading
+                        ? "Prüfe…"
+                        : s.totalUpdates > 0
+                          ? `● ${s.totalUpdates} Update(s)`
+                          : "✓ Alles aktuell",
+                    )}
+                    cssClasses={["card-subtitle"]}
+                    valign={Gtk.Align.CENTER}
+                  />
+                </box>
+
+                <box spacing={8} homogeneous>
+                  <button cssClasses={["pill"]} onClicked={() => loadAppsVersions(true)}>
+                    <label label={appsStatus((s) => (s.loading ? "Prüfe…" : "↻ Prüfen"))} />
+                  </button>
+                  <button
+                    cssClasses={appsStatus((s) => (s.totalUpdates > 0 ? ["pill", "active"] : ["pill"]))}
+                    onClicked={() => launchAppAction("all")}
+                  >
+                    <label
+                      label={appsStatus((s) =>
+                        s.totalUpdates > 0 ? `⬇ Alle updaten (${s.totalUpdates})` : "⬇ System & AUR updaten",
+                      )}
+                    />
+                  </button>
+                </box>
+
+                <Gtk.ScrolledWindow
+                  hscrollbarPolicy={Gtk.PolicyType.NEVER}
+                  vscrollbarPolicy={Gtk.PolicyType.AUTOMATIC}
+                  heightRequest={345}
+                  vexpand
+                >
+                  <box orientation={Gtk.Orientation.VERTICAL} spacing={6} marginEnd={6}>
+                    <For each={appsStatus((s) => s.featured)}>
+                      {(item) => (
+                        <box cssClasses={["list-row"]} spacing={8} hexpand>
+                          <box orientation={Gtk.Orientation.VERTICAL} hexpand halign={Gtk.Align.START} spacing={1}>
+                            <label label={item.name} halign={Gtk.Align.START} />
+                            <label
+                              label={
+                                !item.installed
+                                  ? `${item.category} · Nicht installiert`
+                                  : item.hasUpdate
+                                    ? `● ${item.version}  →  ${item.latest}`
+                                    : `✓ ${item.version}`
+                              }
+                              cssClasses={["card-subtitle"]}
+                              halign={Gtk.Align.START}
+                              wrap
+                            />
+                          </box>
+                          <button
+                            visible={item.hasUpdate || !item.installed}
+                            cssClasses={item.hasUpdate ? ["pill", "active"] : ["copy-btn"]}
+                            valign={Gtk.Align.CENTER}
+                            tooltipText={item.hasUpdate ? `${item.name} aktualisieren` : `${item.name} installieren`}
+                            onClicked={() => launchAppAction(item.action)}
+                          >
+                            <label label={item.hasUpdate ? "⬇ Update" : "⬇ Install"} />
+                          </button>
+                        </box>
+                      )}
+                    </For>
+
+                    {/* Weitere Arch-/AUR-Pakete mit Update */}
+                    <box
+                      orientation={Gtk.Orientation.VERTICAL}
+                      spacing={6}
+                      marginTop={6}
+                      visible={appsStatus((s) => s.otherUpdates.length > 0)}
+                    >
+                      <label
+                        label={appsStatus((s) => `Weitere Paket-Updates (${s.otherUpdates.length})`)}
+                        cssClasses={["card-subtitle"]}
+                        halign={Gtk.Align.START}
+                      />
+                      <For each={appsStatus((s) => s.otherUpdates)}>
+                        {(upd) => (
+                          <box cssClasses={["list-row"]} spacing={8} hexpand>
+                            <box orientation={Gtk.Orientation.VERTICAL} hexpand halign={Gtk.Align.START}>
+                              <label label={upd.name} halign={Gtk.Align.START} />
+                              <label
+                                label={`${upd.version}  →  ${upd.latest}  (${upd.source.toUpperCase()})`}
+                                cssClasses={["card-subtitle"]}
+                                halign={Gtk.Align.START}
+                              />
+                            </box>
+                            <button
+                              cssClasses={["copy-btn"]}
+                              valign={Gtk.Align.CENTER}
+                              onClicked={() => launchAppAction(upd.pkg)}
+                            >
+                              <label label="⬇ Update" />
+                            </button>
+                          </box>
+                        )}
+                      </For>
+                    </box>
+                  </box>
+                </Gtk.ScrolledWindow>
+              </box>
+
+              {/* TAB 7: Updates & Snapshots */}
               <box orientation={Gtk.Orientation.VERTICAL} spacing={14} visible={tab((t) => t === "updates")}>
                 {/* Sektion 1: System-Update */}
                 <box orientation={Gtk.Orientation.VERTICAL} spacing={8}>
