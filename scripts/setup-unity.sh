@@ -29,7 +29,7 @@ echo "============================================================"
 echo "[1/5] Installiere .NET SDK, uv (Unity MCP) & Unity-Abhängigkeiten..."
 sudo pacman -S --needed --noconfirm \
   dotnet-sdk dotnet-runtime aspnet-runtime \
-  python uv \
+  python uv libxml2-legacy \
   libsecret gnome-keyring xdg-utils \
   libxcb libxss libxtst nss gtk3 unzip zip cpio
 
