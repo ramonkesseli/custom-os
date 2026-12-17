@@ -83,6 +83,7 @@ interface AgentConfig {
   profile: "general" | "packettracer"
   mode: "fullscreen" | "region"
   model: string
+  thinkingLevel: "LOW" | "MEDIUM"
   maxSteps: number
   stepDelayMs: number
   autoSubmit: boolean
@@ -94,6 +95,7 @@ const DEFAULT_AGENT_CFG: AgentConfig = {
   profile: "general",
   mode: "fullscreen",
   model: "gemini-3.5-flash",
+  thinkingLevel: "MEDIUM",
   maxSteps: 25,
   stepDelayMs: 800,
   autoSubmit: false,
@@ -1035,6 +1037,29 @@ print(json.dumps({
                     >
                       <label label="4 Hydrogen (neu)" />
                     </button>
+                  </box>
+
+                  {/* Hydrogen Thinking-Level (nur sichtbar bei Gemini 4 Hydrogen) */}
+                  <box
+                    orientation={Gtk.Orientation.VERTICAL}
+                    spacing={6}
+                    visible={agentCfg((c) => c.model === "gemini-4-hydrogen")}
+                  >
+                    <label label="Hydrogen Thinking-Level" cssClasses={["card-subtitle"]} halign={Gtk.Align.START} />
+                    <box spacing={8} homogeneous>
+                      <button
+                        cssClasses={agentCfg((c) => (c.thinkingLevel === "LOW" ? ["pill", "active"] : ["pill"]))}
+                        onClicked={() => updateAgentConfig({ thinkingLevel: "LOW" })}
+                      >
+                        <label label="Low (schnell & günstig)" />
+                      </button>
+                      <button
+                        cssClasses={agentCfg((c) => (c.thinkingLevel !== "LOW" ? ["pill", "active"] : ["pill"]))}
+                        onClicked={() => updateAgentConfig({ thinkingLevel: "MEDIUM" })}
+                      >
+                        <label label="Medium (genauer)" />
+                      </button>
+                    </box>
                   </box>
 
                   {/* Max. Schritte */}

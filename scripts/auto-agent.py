@@ -30,6 +30,7 @@ DEFAULT_AGENT_CFG = {
     "profile": "general",      # "general" oder "packettracer"
     "mode": "fullscreen",      # "fullscreen" oder "region"
     "model": "gemini-3.5-flash",
+    "thinkingLevel": "MEDIUM", # "LOW" oder "MEDIUM" für Gemini 4 Hydrogen
     "maxSteps": 25,
     "stepDelayMs": 800,
     "autoSubmit": False,
@@ -458,6 +459,7 @@ def ask_gemini_next_action(
     history_log: list[str],
     auto_submit: bool,
     custom_prompt: str,
+    thinking_level: str = "MEDIUM",
 ) -> dict:
     cursor_txt = f"({cursor_norm[0]}, {cursor_norm[1]})" if cursor_norm else "unbekannt"
     hist_txt = "\n".join(f"- {h}" for h in history_log[-10:]) if history_log else "(noch keine)"
@@ -576,8 +578,9 @@ def ask_gemini_next_action(
         }
         if m.startswith("gemini-4-"):
             # Gemini 4 (z.B. gemini-4-hydrogen) nutzt thinkingLevel statt temperature
-            gen_cfg["thinkingConfig"] = {"thinkingLevel": "MEDIUM"}
-            req_timeout = 90
+            lvl = thinking_level.upper() if thinking_level.upper() in ("LOW", "MEDIUM", "HIGH", "XHIGH") else "MEDIUM"
+            gen_cfg["thinkingConfig"] = {"thinkingLevel": lvl}
+            req_timeout = 90 if lvl != "LOW" else 60
         else:
             gen_cfg["temperature"] = 0.1
             req_timeout = 40
@@ -631,6 +634,9 @@ def main() -> None:
     profile = str(acfg.get("profile", "general"))
     mode = acfg.get("mode", "fullscreen")
     model = acfg.get("model", "gemini-3.5-flash")
+    thinking_level = str(acfg.get("thinkingLevel", "MEDIUM")).upper()
+    if thinking_level not in ("LOW", "MEDIUM", "HIGH", "XHIGH"):
+        thinking_level = "MEDIUM"
     max_steps = max(1, min(80, int(acfg.get("maxSteps", 25))))
     delay_sec = max(0.3, int(acfg.get("stepDelayMs", 800)) / 1000.0)
     auto_submit = bool(acfg.get("autoSubmit", False))
@@ -662,7 +668,7 @@ def main() -> None:
 
     mode_label = "Cisco Packet Tracer" if profile == "packettracer" else "Auto-Agent"
     model_labels = {
-        "gemini-4-hydrogen": "Gemini 4 Hydrogen",
+        "gemini-4-hydrogen": f"Gemini 4 Hydrogen · {thinking_level.capitalize()}",
         "gemini-3.5-flash": "Gemini 3.5 Flash",
         "gemini-3.5-flash-lite": "Gemini 3.5 Flash-Lite",
     }
@@ -715,6 +721,7 @@ def main() -> None:
                 history_log=history_log,
                 auto_submit=auto_submit,
                 custom_prompt=combined_prompt,
+                thinking_level=thinking_level,
             )
 
             prev_b64 = b64
