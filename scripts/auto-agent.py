@@ -564,15 +564,6 @@ def ask_gemini_next_action(
         parts.append({"text": "AKTUELLER Desktop-Screenshot JETZT — berechne alle (x, y) Koordinaten AUSSCHLIESSLICH für DIESES Bild!:"})
         parts.append({"inline_data": {"mime_type": "image/png", "data": current_b64}})
 
-    payload = json.dumps({
-        "system_instruction": {"parts": [{"text": system_prompt}]},
-        "generationConfig": {
-            "temperature": 0.1,
-            "responseMimeType": "application/json",
-        },
-        "contents": [{"role": "user", "parts": parts}],
-    }).encode("utf-8")
-
     models = []
     for m in (model, "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"):
         if m and m not in models:
@@ -580,12 +571,35 @@ def ask_gemini_next_action(
 
     last_err = ""
     for m in models:
+        gen_cfg: dict = {
+            "responseMimeType": "application/json",
+        }
+        if m.startswith("gemini-4-"):
+            # Gemini 4 (z.B. gemini-4-hydrogen) nutzt thinkingLevel statt temperature
+            gen_cfg["thinkingConfig"] = {"thinkingLevel": "MEDIUM"}
+            req_timeout = 90
+        else:
+            gen_cfg["temperature"] = 0.1
+            req_timeout = 40
+
+        payload = json.dumps({
+            "system_instruction": {"parts": [{"text": system_prompt}]},
+            "generationConfig": gen_cfg,
+            "contents": [{"role": "user", "parts": parts}],
+        }).encode("utf-8")
+
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={api_key}"
         req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
         try:
-            with urllib.request.urlopen(req, timeout=40) as resp:
+            with urllib.request.urlopen(req, timeout=req_timeout) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
-                txt = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                resp_parts = data["candidates"][0]["content"].get("parts", [])
+                txt = "".join(
+                    p.get("text", "") for p in resp_parts
+                    if isinstance(p, dict) and not p.get("thought") and "text" in p
+                ).strip()
+                if not txt and resp_parts:
+                    txt = str(resp_parts[-1].get("text", "")).strip()
                 if txt.startswith("```"):
                     txt = txt.split("\n", 1)[1].rsplit("```", 1)[0].strip()
                 return json.loads(txt)
@@ -647,13 +661,19 @@ def main() -> None:
     signal.signal(signal.SIGINT, handle_sig)
 
     mode_label = "Cisco Packet Tracer" if profile == "packettracer" else "Auto-Agent"
+    model_labels = {
+        "gemini-4-hydrogen": "Gemini 4 Hydrogen",
+        "gemini-3.5-flash": "Gemini 3.5 Flash",
+        "gemini-3.5-flash-lite": "Gemini 3.5 Flash-Lite",
+    }
+    model_name = model_labels.get(model, model)
     if task_file and os.path.isfile(task_file):
         task_preview = f"Dokument: {os.path.basename(task_file)} ({len(task_images)} Bild(er))"
     elif custom_prompt.strip():
         task_preview = f"Aufgabe geladen ({len(custom_prompt.strip())} Zeichen)"
     else:
         task_preview = "Arbeitet im Hintergrund"
-    notify(f"{mode_label} gestartet", f"{task_preview} · Super + Shift + G zum Stoppen")
+    notify(f"{mode_label} gestartet ({model_name})", f"{task_preview} · Super + Shift + G zum Stoppen")
 
     history_log: list[str] = []
     prev_b64: str | None = None

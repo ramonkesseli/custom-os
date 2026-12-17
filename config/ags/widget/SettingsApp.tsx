@@ -1027,7 +1027,13 @@ print(json.dumps({
                       cssClasses={agentCfg((c) => (c.model === "gemini-3.5-flash" ? ["pill", "active"] : ["pill"]))}
                       onClicked={() => updateAgentConfig({ model: "gemini-3.5-flash" })}
                     >
-                      <label label="Flash (genauer)" />
+                      <label label="3.5 Flash" />
+                    </button>
+                    <button
+                      cssClasses={agentCfg((c) => (c.model === "gemini-4-hydrogen" ? ["pill", "active"] : ["pill"]))}
+                      onClicked={() => updateAgentConfig({ model: "gemini-4-hydrogen" })}
+                    >
+                      <label label="4 Hydrogen (neu)" />
                     </button>
                   </box>
 
